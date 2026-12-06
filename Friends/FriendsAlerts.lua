@@ -334,7 +334,7 @@ function FA.LateAvenge(rec)
     F.AvengeSeen(rec.id, a.time)
     local popup = time() - a.time < FA.LATE_POPUP
     if a.kind == "player" then
-        local n = #ns.Deaths({ player = a.name, since = time() - ns.Grudge.DAYS * 86400, noBattle = true })
+        local n = #ns.Deaths({ player = a.name, since = ns.Grudge.Since(a.name), noBattle = true })
         if n == 0 then return end
         F.AddEvent({ kind = "avenged", id = rec.id, player = a.name, class = a.class, n = n, time = a.time, zone = a.zone })
         if popup then ns.Revenge.ShowAvenged(FA.ClassName(rec.id), a.name, a.class, n) end

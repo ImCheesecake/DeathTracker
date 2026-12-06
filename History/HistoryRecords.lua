@@ -37,7 +37,7 @@ end
 local function streamRecord(title, s, value, player)
     local name = "the stream of " .. UI.Date(s.from, "%a")
     local item = { kind = "record", title = title, value = value, lines = { UI.TipPair("Started", UI.At(s.from)) }, help = "Show every death in that stream.",
-        focus = { from = s.from, to = s.to, text = name } }
+        focus = { from = s.from, to = s.to, noBattle = true, text = name } }
     if player then
         table.insert(item.lines, 1, UI.TipPair("Player", player))
         item.help = ("Show every death to %s in that stream."):format(player)
@@ -67,13 +67,46 @@ local function levelsOf(f)
     return sum, table.concat(names, ", ")
 end
 
-local function hourRecord(m)
+local function hourRecord(m, battle)
+    local kind = battle and "battleground deaths" or "deaths"
     if m.deaths < 2 then
-        return { kind = "record", title = TITLES.mostInHour, value = m.deaths, lines = { ("1 death: no two of %s deaths are within an hour."):format(Shell.Whose()) } }
+        return { kind = "record", title = TITLES.mostInHour, value = m.deaths, lines = { ("1 death: no two of %s %s are within an hour."):format(Shell.Whose(), kind) } }
     end
     return { kind = "record", title = TITLES.mostInHour, value = m.deaths,
         lines = { ("%s, %s from %s."):format(UI.Count(m.deaths, "death", "deaths"), UI.Date(m.from, "%a"), date("%H:%M", m.from)) },
-        help = "Show those deaths.", focus = { from = m.from, to = m.to, text = "deaths in the hour from " .. UI.At(m.from) } }
+        help = "Show those deaths.", focus = { from = m.from, to = m.to, battle = battle, noBattle = not battle or nil, text = kind .. " in the hour from " .. UI.At(m.from) } }
+end
+
+local function dayRecord(m, battle)
+    local day = UI.Date(ns.DayNoon(m.day), "%a")
+    local summary = ("%s on %s"):format(UI.Count(m.deaths, "death", "deaths"), day)
+    if m.killer and m.killerKills > 1 then summary = ("%s, %d to %s"):format(summary, m.killerKills, m.killer) end
+    return { kind = "record", title = TITLES.mostInDay, value = m.deaths,
+        lines = { UI.TipPair("Character", UI.CharName(m.name)), summary .. "." },
+        help = "Show every death that day.", focus = { day = m.day, battle = battle, noBattle = not battle or nil,
+            text = (battle and "battleground deaths on " or "deaths on ") .. day } }
+end
+
+local function battleItems(r)
+    local items = { { kind = "heading", title = "Battlegrounds" } }
+    if r.mostInDay then items[#items + 1] = dayRecord(r.mostInDay, true) end
+    if r.mostInHour then items[#items + 1] = hourRecord(r.mostInHour, true) end
+    if r.hardestHit then items[#items + 1] = deathRecord("hardestHit", r.hardestHit, true) end
+    local p = r.topPlayer
+    if p then
+        local name = p.class and UI.Colored(p.name, UI.ClassColor(p.class)) or UI.KillerName(p.name, "player")
+        items[#items + 1] = { kind = "record", title = ("Killed %s most"):format(Shell.Whom()), value = name .. " " .. p.kills,
+            lines = { ("%s of %s battleground deaths."):format(p.kills, Shell.Whose()) },
+            help = ("Show every battleground death to %s."):format(p.name),
+            focus = { player = p.name, battle = true, text = "battleground deaths to " .. p.name } }
+    end
+    local z = r.topZone
+    if z then
+        items[#items + 1] = { kind = "record", title = "Deadliest battleground", value = z.name .. " " .. z.deaths,
+            lines = { ("%s in %s."):format(UI.Count(z.deaths, "death", "deaths"), z.name) },
+            help = ("Show every death in %s."):format(z.name), focus = { zone = z.name, battle = true, text = "deaths in " .. z.name } }
+    end
+    return items
 end
 
 local function withoutRecord(w, f)
@@ -101,18 +134,14 @@ local function recordItems(r, f)
             items[#items + 1] = { kind = "record", title = TITLES.perLevel, value = ("%.2f"):format(r.deaths / levels),
                 lines = { ("%s over %s: %s."):format(UI.Count(r.deaths, "death", "deaths"), UI.Count(levels, "level", "levels"), names) } }
         elseif r[key] and key == "mostInDay" then
-            local m = r.mostInDay
-            local day = UI.Date(ns.DayNoon(m.day), "%a")
-            local summary = ("%s on %s"):format(UI.Count(m.deaths, "death", "deaths"), day)
-            if m.killer and m.killerKills > 1 then summary = ("%s, %d to %s"):format(summary, m.killerKills, m.killer) end
-            items[#items + 1] = { kind = "record", title = TITLES[key], value = m.deaths,
-                lines = { UI.TipPair("Character", UI.CharName(m.name)), summary .. "." },
-                help = "Show every death that day.", focus = { day = m.day, text = "deaths on " .. day } }
+            items[#items + 1] = dayRecord(r.mostInDay)
         elseif r[key] then
             items[#items + 1] = deathRecord(key, r[key], key == "hardestHit")
         end
     end
-    if r.deaths > 0 then
+    local placed = 0
+    for _, n in pairs(r.where) do placed = placed + n end
+    if placed > 0 then
         items[#items + 1] = { kind = "heading", title = ("Where %s died"):format(Shell.Whom()) }
         for _, w in ipairs(WHERE) do
             local n = r.where[w[1]]
@@ -316,7 +345,13 @@ local function refreshRecords()
         parts.versus.Set(items)
         return #items > 0
     end
-    items = recordItems(H.Records(Shell.Filter()), Shell.Filter())
+    local world, battle = Shell.Filter(), Shell.Filter()
+    world.noBattle, battle.battle = true, true
+    items = recordItems(H.Records(world), world)
+    local fought = H.Records(battle)
+    if fought.deaths > 0 then
+        for _, item in ipairs(battleItems(fought)) do items[#items + 1] = item end
+    end
     local any = #items > 0
     parts.list.box:SetShown(any)
     if any then parts.list.Set(items) end

@@ -37,7 +37,7 @@ local function avenge(name, classFile, friends)
         F.AddEvent({ kind = "avengedBy", id = f.id, player = name, class = classFile, n = #f.deaths, zone = zone })
         ns.Trophies.Fact("avenger", { id = f.id })
         if not ns.InBattle() then
-            L.SendTo(f.id, ("J^%s^%s^%s^%s^%d"):format(F.Me(), F.Clean(name), F.Clean(classFile), F.Clean(zone), at))
+            L.SendTo(f.id, ("J^%s^%s^%s^%s^%d^%d"):format(F.Me(), F.Clean(name), F.Clean(classFile), F.Clean(zone), at, #f.deaths))
         end
     end
     if #friends > 0 and not ns.InBattle() then C_Timer.After(1, L.Broadcast) end
@@ -48,7 +48,7 @@ ns.OnEvent("PARTY_KILL", function(attacker, target)
     local who = G.Known(target)
     if not who then return end
     local v = G.Victims(who.name)
-    if not v.any then return end
+    if not v.any or not v.killed then return end
     R.Show(who.name, v, who.class)
     avenge(who.name, who.class, v.friends)
 end)
@@ -59,7 +59,8 @@ L.On("J", function(id, p)
     local at = tonumber(p[6])
     if not name or name == "" or ns.InBattle() or (at and at <= F.AvengeSeen(id)) then return end
     F.AvengeSeen(id, at)
-    local n = #ns.Deaths({ player = name, since = time() - G.DAYS * 86400, noBattle = true })
+    -- The sender counts from their kill lists, which can be newer than their record here.
+    local n = tonumber((p[7] or ""):match("^%d+$")) or #ns.Deaths({ player = name, since = G.Since(name), noBattle = true })
     if n == 0 then return end
     local classFile = p[4] ~= "" and p[4] or nil
     F.AddEvent({ kind = "avenged", id = id, player = name, class = classFile, n = n, zone = p[5] })

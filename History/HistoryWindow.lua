@@ -11,6 +11,7 @@ local CAUSE_WORDS = { mob = "mobs", player = "players", fall = "falls", drown = 
     fatigue = "fatigue", slime = "slime", other = "other causes" }
 local RANKS = { elite = "Elite", rare = "Rare", rareelite = "Rare elite", worldboss = "Boss" }
 local TIME_WIDTH = 128
+local BAR_X = 80
 local TIMES = { { value = "stream", text = "This stream", word = "this stream" }, { value = "day", text = "Today", word = "today" },
     { value = "week", text = "This week", word = "this week" }, { value = "month", text = "This month", word = "this month" },
     { value = "all", text = "All time" } }
@@ -22,7 +23,7 @@ local Shell = { pages = {} }
 ns.HistoryShell = Shell
 
 local frame, page, state, current
-local FOCUS = { "npc", "player", "zone", "spot", "day", "death", "from", "to" }
+local FOCUS = { "npc", "player", "zone", "spot", "day", "death", "from", "to", "battle", "noBattle" }
 
 function Shell.AddPage(p) table.insert(Shell.pages, p) end
 
@@ -138,6 +139,7 @@ local refresh, showDetails
 
 function Shell.Pick(pick, page)
     state.friend, state.friendChar, state.char, state.ruleset = pick.friend and ns.Friends.Primary(pick.friend), pick.friendChar, pick.char, nil
+    state.details = nil
     state.friendGone = pick.friendGone
     if not pick.friend then state.compare = nil end
     if page then return Shell.Show(page) end
@@ -256,7 +258,7 @@ local function buildCharacter(row)
         if button == "RightButton" then return end
         local item = self.item
         state.friend, state.friendChar, state.char, state.ruleset = item.friend, item.friendChar, item.key, nil
-        state.friendGone = item.gone
+        state.friendGone, state.details = item.gone, nil
         if not item.friend then state.compare = nil end
         if current.key == "friends" then return Shell.Show(item.friend and "records" or "deaths") end
         refresh()
@@ -280,6 +282,7 @@ local function buildRealm(row)
             state.group = state.group ~= item.group and item.group or nil
         else
             state.friend, state.friendChar, state.compare, state.char, state.ruleset = nil, nil, nil, nil, item.ruleset
+            state.details = nil
             if current.key == "friends" then return Shell.Show("deaths") end
         end
         refresh()
@@ -388,7 +391,14 @@ local function friendItems(items)
     end
     local both = #groups[1].rows > 0 and #groups[2].rows > 0
     if not both then state.group = nil end
-    local period = Shell.Period()
+    local period, f = Shell.Period(), menuFilter()
+    f.ruleset = nil
+    -- A friend on 1.4.x sends no deaths, only the counts in their record.
+    local function paneCount(rec, c)
+        if #F.Log(rec.id) == 0 then return F.Value(rec, "deaths", period, c) end
+        f.of, f.name, f.gone = rec.id, c and c.name, c and c.deleted ~= nil or nil
+        return #ns.Deaths(f)
+    end
     for _, g in ipairs(groups) do
         if #g.rows > 0 then
             items[#items + 1] = { kind = both and current.key == "friends" and "realm" or "heading", text = g.text, group = g.group,
@@ -397,7 +407,7 @@ local function friendItems(items)
                 local id = rec.id
                 local several = #rec.chars > 1
                 items[#items + 1] = { kind = "character", friend = id, name = F.Name(id), color = Shell.FriendColor(id), chars = rec.chars,
-                    level = F.IsGuildOnly(id) and rec.chars[1] and rec.chars[1].level or nil, deaths = F.Value(rec, "deaths", period),
+                    level = F.IsGuildOnly(id) and rec.chars[1] and rec.chars[1].level or nil, deaths = paneCount(rec),
                     selected = state.friend == id and not (several and state.friendChar) }
                 if several and state.friend == id then
                     local mixed, chars = bothFactions(rec.chars), {}
@@ -409,7 +419,7 @@ local function friendItems(items)
                     for _, c in ipairs(chars) do
                         items[#items + 1] = { kind = "character", friend = id, friendChar = c.name, name = c.name, indent = true,
                             faction = mixed and c.faction or nil,
-                            color = UI.ClassColor(c.class), level = c.level, deaths = F.Value(rec, "deaths", period, c),
+                            color = UI.ClassColor(c.class), level = c.level, deaths = paneCount(rec, c),
                             gone = c.deleted, selected = state.friendChar == c.name and state.friendGone == c.deleted }
                     end
                 end
@@ -462,10 +472,11 @@ local function buildShell()
         state.time = value
         refresh()
     end)
-    page.time:SetPoint("TOPLEFT", frame, "TOPLEFT", 80, -40)
+    page.time:SetPoint("TOPLEFT", frame, "TOPLEFT", BAR_X, -40)
     page.filter = UI.FilterButton(frame, shellMenu, shellDefault, resetFilter, function() refresh() end, resetTip)
     page.filter:SetPoint("LEFT", page.time, "RIGHT", 10, 0)
     page.showing = UI.GameText(frame, "normal", "muted")
+    page.showing:SetMaxLines(2)
 
     page.pane = UI.Box(inset, PANE)
     page.pane:SetPoint("TOPLEFT")
@@ -646,6 +657,7 @@ function showDetails()
         frame:SetWidth(width)
     end
     page.right:SetPoint("BOTTOMRIGHT", open and -DETAILS or 0, 0)
+    page.showing:SetPoint("RIGHT", page.time, "RIGHT", width - BAR_X - TIME_WIDTH - 16, 0)
     page.details:SetShown(open)
 end
 
@@ -667,6 +679,10 @@ end
 
 function Shell.FocusButton(panel, label, focus, what)
     panel:Button(label, function() Shell.Focus(focus) end, label, ("Filters the list to every death %s."):format(what))
+end
+
+function Shell.KillerButton(panel, name, player, focus)
+    Shell.FocusButton(panel, ("Show every death %s caused"):format(player and "they" or "it"), focus, name .. " caused")
 end
 
 local function showPage(p)
@@ -758,6 +774,7 @@ SlashCmdList.DEATHTRACKER = function(msg)
     if command == "road" and ns.RoadDemo then return ns.RoadDemo() end
     if command == "grudge" and ns.GrudgeDemo then return ns.GrudgeDemo() end
     if command == "deleted" and ns.DeletedDemo then return ns.DeletedDemo() end
+    if command == "killlist" and ns.KillListDemo then return ns.KillListDemo() end
     if command == "revenge" and ns.RevengeDemo then return ns.RevengeDemo() end
     ns.ToggleHistory()
 end

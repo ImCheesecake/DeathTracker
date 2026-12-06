@@ -53,6 +53,7 @@ UI.COLOR = {
     trophy = rgb("e8c766"),
     hover = rgb("24262b"),
     selected = rgb("2c2820"),
+    listed = rgb("3a1a16"),
     gone = rgb("1d1e22"),
     fresh = rgb("2c2820", 0.5),
     white = rgb("ffffff"),
@@ -424,6 +425,49 @@ function UI.CopyBox(title, text, help)
     end
 end
 
+-- One line that scrolls, with a grey hint while empty and "41 / 60" under it. Saves on Enter or leaving the
+-- box; Escape puts the saved text back.
+function UI.NoteBox(parent, width, most)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, 40)
+    local box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    box:SetPoint("TOPLEFT", 6, 0)
+    box:SetPoint("TOPRIGHT", -2, 0)
+    box:SetHeight(24)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(most)
+    local hint = UI.GameText(box, "normal", "faint")
+    hint:SetPoint("LEFT", 0, 0)
+    local count = UI.GameText(f, "small", "faint")
+    count:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
+    local saved
+    local function refreshHint()
+        hint:SetShown(box:GetText() == "")
+        count:SetText(UI.Fraction(box:GetNumLetters(), most))
+    end
+    box:SetScript("OnTextChanged", refreshHint)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(self)
+        self:SetText(saved or "")
+        self:ClearFocus()
+    end)
+    box:SetScript("OnEditFocusLost", function(self)
+        if f.onSave and self:GetText() ~= saved then
+            saved = self:GetText()
+            f.onSave(saved)
+        end
+    end)
+    function f:Set(text, placeholder, onSave)
+        self.onSave, saved = nil, text
+        box:SetText(text)
+        hint:SetText(placeholder)
+        self.onSave = onSave
+        refreshHint()
+    end
+    f.box = box
+    return f
+end
+
 function UI.Place(frame, region, x, y)
     region:ClearAllPoints()
     region:SetPoint("TOPLEFT", frame, "TOPLEFT", x, -y)
@@ -713,28 +757,33 @@ end
 -- A scene actor needs a display ID; the probe gives it for an NPC ID.
 local PET_SCENE = 753
 UI.MODEL_FILL = 0.9
-function UI.Model(parent, width, height)
+function UI.Model(parent, width, height, spin)
     local scene = CreateFrame("ModelScene", nil, parent, "ModelSceneMixinTemplate")
     scene:SetSize(width, height)
-    scene:EnableMouse(false)
+    scene:EnableMouse(spin == true)
+    scene:EnableMouseWheel(false)
     local ask = UI.CreatureProbe(scene, 20)
     local function fit(display, alpha, fill)
         scene:TransitionToModelSceneID(PET_SCENE, CAMERA_TRANSITION_TYPE_IMMEDIATE, CAMERA_MODIFICATION_TYPE_DISCARD, true)
         local actor = scene:GetActorByTag("pet")
         if not actor then return end
+        -- Unsized, the pet scene draws a mob larger than life until it loads.
         local function loaded()
             local scale = fitScale(scene, actor, fill or UI.MODEL_FILL)
             if scale then actor:SetRequestedScale(scale) end
+            actor:SetAlpha(alpha)
         end
         actor:SetUseCenterForOrigin(true, true, true)
         actor:SetPosition(scene:GetActiveCamera():GetTarget())
         actor:SetNormalizedScaleAggressiveness(0)
         actor:SetOnModelLoadedCallback(loaded)
+        actor:SetAlpha(0)
         actor:SetModelByCreatureDisplayID(display)
-        actor:SetAlpha(alpha)
         if actor:IsLoaded() then loaded() end
     end
     return scene, function(npc, alpha, fill, display)
+        local shown = scene:GetActorByTag("pet")
+        if shown then shown:SetAlpha(0) end
         if display then
             ask(nil)
             return fit(display, alpha, fill)
@@ -1788,7 +1837,7 @@ function UI.ProgressBar(parent, width, height)
     return b
 end
 
-local DETAIL = { pad = 14, hit = 46, hitShort = 34, pick = 20, icon = 32, text = 36, gap = 8 }
+local DETAIL = { pad = 14, hit = 46, hitShort = 34, pick = 20, icon = 32, text = 36, gap = 8, model = 150, right = 22, bottom = 10 }
 function UI.DetailsPanel(parent, width)
     local p = CreateFrame("Frame", nil, parent)
     p:SetWidth(width)
@@ -1797,9 +1846,9 @@ function UI.DetailsPanel(parent, width)
     p.line:SetPoint("BOTTOMLEFT")
     local box, content, scroll = UI.ScrollArea(p)
     box:SetPoint("TOPLEFT", 1, -4)
-    box:SetPoint("BOTTOMRIGHT", -16, 8)
+    box:SetPoint("BOTTOMRIGHT", -DETAIL.right, DETAIL.bottom)
     scroll()
-    local inner = width - 17 - 2 * DETAIL.pad
+    local inner = width - 1 - DETAIL.right - 2 * DETAIL.pad
     local pools, used, y = {}, {}, 0
     p.pools = pools
     local spells, clicks = {}, {}
@@ -1885,6 +1934,18 @@ function UI.DetailsPanel(parent, width)
         t:SetText(value)
         y = y + 8
         putNext(t, t:GetStringHeight(), 8)
+    end
+
+    function p:Model(npc)
+        local m = reuse("model", function()
+            local box = UI.Box(content, inner)
+            box:SetHeight(DETAIL.model)
+            box.scene, box.creature = UI.Model(box, inner, DETAIL.model, true)
+            box.scene:SetPoint("TOPLEFT")
+            return box
+        end)
+        m.creature(npc, 1)
+        putNext(m, DETAIL.model, DETAIL.gap)
     end
 
     function p:Space(px) y = y + px end
@@ -1983,6 +2044,16 @@ function UI.DetailsPanel(parent, width)
         b:SetScript("OnLeave", hideTooltip)
         y = y + DETAIL.gap
         putNext(b, 22)
+    end
+
+    function p:Note(label, value, placeholder, most, onSave, focus)
+        local t = reuse("noteLabel", text("small", "muted"))
+        t:SetText(label)
+        putNext(t, t:GetStringHeight(), 3)
+        local n = reuse("note", function() return UI.NoteBox(content, inner, most) end)
+        n:Set(value, placeholder, onSave)
+        putNext(n, 40, 2)
+        if focus then n.box:SetFocus() end
     end
 
     function p:Done()

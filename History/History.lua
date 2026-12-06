@@ -170,7 +170,10 @@ function H.Records(f)
         end
     end
     local every = {}
-    for _, d in ipairs(H.Deaths({ char = f.char, name = f.name, of = f.of, ruleset = f.ruleset, since = f.since, stream = f.stream })) do table.insert(every, 1, d) end
+    local scope = { char = f.char, name = f.name, of = f.of, ruleset = f.ruleset, since = f.since, stream = f.stream }
+    for _, d in ipairs(H.Deaths(scope)) do
+        if (not f.noBattle or not ns.BattleDeath(d)) and (not f.battle or ns.BattleDeath(d)) then table.insert(every, 1, d) end
+    end
     local last = every[#every]
     if last then r.longestWithout = { value = time() - last.time, from = last.time, death = last, still = true } end
     for i = 2, #every do
@@ -179,10 +182,21 @@ function H.Records(f)
             r.longestWithout = { value = gap, from = every[i - 1].time, to = every[i].time, death = every[i] }
         end
     end
-    for _, d in ipairs(deaths) do
+    local all = {}
+    for k, v in pairs(f) do all[k] = v end
+    all.noBattle, all.battle = nil, nil
+    for _, d in ipairs(H.Deaths(all)) do
         local k = ns.BattleDeath(d) and "battle" or d.instance == "party" and "dungeon" or d.instance == "raid" and "raid" or "open"
         r.where[k] = r.where[k] + 1
     end
+    local player, playerKills = H.Most(deaths, playerOf)
+    if player then
+        local class
+        for _, d in ipairs(deaths) do if playerOf(d) == player then class = class or d.killerClassFile end end
+        r.topPlayer = { name = player, kills = playerKills, class = class }
+    end
+    local zone, zoneDeaths = H.Most(deaths, zoneOf)
+    if zone then r.topZone = { name = zone, deaths = zoneDeaths } end
     for _, g in ipairs(group(oldestFirst, function(d) return ns.Day(d.time) end)) do
         if not r.mostInDay or #g.deaths > r.mostInDay.deaths then
             local killers, kills = ranked(g.deaths, killerOf)

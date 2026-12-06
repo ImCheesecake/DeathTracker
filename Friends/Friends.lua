@@ -259,6 +259,14 @@ local function deathText(e)
         e.number or "", clean(e.spell), clean(e.cause), e.fight or "", e.joke and esc(e.joke) or "" }, ",")
 end
 
+local function killListText()
+    local out = {}
+    for _, e in ipairs(ns.KillList.Entries()) do
+        out[#out + 1] = table.concat({ clean(e.name), clean(e.class), e.added, esc(e.note) }, ",")
+    end
+    return table.concat(out, "~")
+end
+
 local function body(rec)
     local chars, killers = {}, {}
     for _, c in ipairs(rec.chars) do
@@ -291,7 +299,7 @@ local function body(rec)
         table.concat({ rec.bg or 0, clean(rec.hitWhat), rec.hitTime or "", clean(rec.ranZone), rec.ranTime or "" }, ","),
         F.FORMAT, table.concat({ rec.dungeon or 0, table.concat(periods(rec.pDungeon or {}), "/"),
             table.concat(periods(rec.pBg or {}), "/") }, ","), table.concat(all, "~"), rec.runSecs or "",
-        table.concat(earlier, "~"), clean(l.cause), table.concat(zones, "~"), l.fight or "", table.concat(records, "~"), l.joke and esc(l.joke) or "", avengedText(rec.avengedFor) }, "^")
+        table.concat(earlier, "~"), clean(l.cause), table.concat(zones, "~"), l.fight or "", table.concat(records, "~"), l.joke and esc(l.joke) or "", avengedText(rec.avengedFor), killListText() }, "^")
 end
 
 function F.Mine()
@@ -430,6 +438,14 @@ function F.Parse(text)
         local f = split(a, ",")
         if opt(f[1]) and tonumber(f[2]) then
             rec.avengedFor[f[1]] = { time = tonumber(f[2]), kind = opt(f[3]), name = opt(f[4]), class = opt(f[5]), zone = opt(f[6]), npc = tonumber(f[7]) }
+        end
+    end
+    rec.killList = {}
+    for _, e in ipairs(opt(p[42]) and split(p[42], "~") or {}) do
+        local f = split(e, ",")
+        if opt(f[1]) then
+            rec.killList[#rec.killList + 1] = { name = ns.KillList.Clean(f[1]), class = opt(f[2]), added = num(f[3]),
+                note = ns.KillList.Clean(unesc(f[4] or "")) }
         end
     end
     rec.earlier, rec.records = deathsFrom(p[35]), deathsFrom(p[39])
@@ -692,8 +708,9 @@ end
 
 local function merge(ids, recs)
     local m = { id = ids[1], v = 0, deaths = 0, levels = 0, chars = {}, avenged = 0, repair = 0, ran = 0, ghost = 0, hit = 0,
-        bg = 0, dungeon = 0, pDeaths = {}, pLongest = {}, pDungeon = {}, pBg = {}, earlier = {}, records = {}, logFull = true }
-    local killers, all, zones = {}, {}, {}
+        bg = 0, dungeon = 0, pDeaths = {}, pLongest = {}, pDungeon = {}, pBg = {}, earlier = {}, records = {}, logFull = true,
+        killList = {} }
+    local killers, all, zones, listed = {}, {}, {}, {}
     for i, r in ipairs(recs) do
         local id = ids[i]
         m.v, m.deaths, m.levels = m.v + r.v, m.deaths + r.deaths, m.levels + r.levels
@@ -731,6 +748,9 @@ local function merge(ids, recs)
         for _, k in ipairs(r.killers) do killers[#killers + 1] = k end
         for _, k in ipairs(r.allKillers or {}) do all[#all + 1] = k end
         for _, z in ipairs(r.zones or {}) do zones[#zones + 1] = z end
+        for _, e in ipairs(r.killList or {}) do
+            if not listed[e.name] or e.added > listed[e.name].added then listed[e.name] = e end
+        end
         for _, e in ipairs(r.earlier or {}) do m.earlier[#m.earlier + 1] = renumbered(id, e) end
         for _, e in ipairs(r.records or {}) do m.records[#m.records + 1] = renumbered(id, e) end
         if r.last and (not m.last or r.last.time > m.last.time) then m.last, m.nem = renumbered(id, r.last), r.nem end
@@ -743,6 +763,7 @@ local function merge(ids, recs)
     m.killers = topBy(killers, function(k) return k.npc end, F.KILLERS)
     m.allKillers = topBy(all, function(k) return k.kind .. k.key end, F.ALL_KILLERS)
     m.zones = topBy(zones, function(z) return z.zone end, F.ZONES)
+    for _, e in pairs(listed) do m.killList[#m.killList + 1] = e end
     return m
 end
 

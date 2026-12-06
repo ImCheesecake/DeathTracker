@@ -217,7 +217,7 @@ local function deathDetails(panel, sel)
     local focus = (d.cause == "mob" and d.npc and { npc = d.npc }) or (d.cause == "player" and not d.pet and d.killer and { player = d.killer })
     if focus and not sel.of then
         focus.text, focus.mine = "deaths to " .. name, sel.mine
-        Shell.FocusButton(panel, "Show deaths to " .. name, focus, name .. " caused")
+        Shell.KillerButton(panel, name, focus.player ~= nil, focus)
     end
 end
 

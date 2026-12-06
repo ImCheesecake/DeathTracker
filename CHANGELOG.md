@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.9.0 (2026-12-06)
+
+A kill list, and a closer look at who killed you.
+
+### New
+
+- **Kill list:** on **Killers**, **Players**, click **Add to kill list** and add a note if you like. One kill is enough: the grudge warning goes off when they come into view, with your note, for you and your friends.
+- **Killers:** a mob's details show it in 3D. Drag to turn it.
+- **Records:** battleground deaths get their own **Battlegrounds** group.
+
+### Changed
+
+- **Records:** your other records leave battleground deaths out, as your friends' records already did.
+
+### Fixed
+
+- Fixes for the history window: friends' death counts, long names cut off at the top, and picking players on **Killers**.
+
 ## 1.8.1 (2026-11-26)
 
 A fix for avenging.

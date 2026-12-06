@@ -2,7 +2,7 @@
 ## Title: Death Tracker
 ## Notes: Counts your deaths and shows what killed you.
 ## Author: ImCheesecak3
-## Version: 1.8.1
+## Version: 1.9.0
 ## IconTexture: Interface\AddOns\DeathTracker\Media\Icon
 ## SavedVariables: DeathTrackerDB
 ## AddonCompartmentFunc: DeathTracker_OnAddonCompartmentClick
@@ -23,6 +23,7 @@ Recap\RecapRoasts.lua
 Recap\RecapToast.lua
 Recap\RoadTo60.lua
 Friends\Friends.lua
+Counter\KillList.lua
 Trophies\Trophies.lua
 Trophies\TrophyAlert.lua
 Counter\Counter.lua

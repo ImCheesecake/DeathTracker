@@ -73,6 +73,7 @@ local function matches(d, f, since)
         and (not f.to or d.time < f.to)
         and (not f.since or d.time >= f.since)
         and (not f.noBattle or not ns.BattleDeath(d))
+        and (not f.battle or ns.BattleDeath(d))
 end
 
 function ns.Deaths(f, n)

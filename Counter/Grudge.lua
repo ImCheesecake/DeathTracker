@@ -2,7 +2,7 @@
 -- outside battlegrounds and arenas, comes into view (target, mouse-over or nameplate): a raid warning, a
 -- horn and a line in chat, only the line inside a battleground. Friends who share counts get a chat line.
 local _, ns = ...
-local UI, F, L = ns.UI, ns.Friends, ns.FriendsLink
+local UI, F, L, KL, FA = ns.UI, ns.Friends, ns.FriendsLink, ns.KillList, ns.FriendsAlerts
 local G = {}
 ns.Grudge = G
 
@@ -17,10 +17,17 @@ G.LOOK_AGAIN = 60    -- seconds before a player who killed no one is looked up a
 local warned, looked, names = {}, {}, {}
 local frame
 
--- Whom a player killed in the last G.DAYS days: you (this character), your other characters and friends
--- who share counts, newest death first in each.
+-- A player on a kill list counts every kill since the first; the rest only the last G.DAYS days.
+function G.Since(name, lists)
+    if (lists or KL.Lists(name)).any then return nil end
+    return time() - G.DAYS * 86400
+end
+
+-- Whom a player killed: you (this character), your other characters and friends who share counts, newest
+-- death first in each, and whose kill lists name them.
 function G.Victims(name)
-    local since, me = time() - G.DAYS * 86400, ns.CharacterKey()
+    local lists = KL.Lists(name)
+    local since, me = G.Since(name, lists), ns.CharacterKey()
     local v = { you = {}, alts = {}, friends = {} }
     for _, d in ipairs(ns.Deaths({ player = name, since = since, noBattle = true })) do
         table.insert(d.char == me and v.you or v.alts, d)
@@ -32,7 +39,8 @@ function G.Victims(name)
     table.sort(v.friends, function(a, b) return a.deaths[1].time > b.deaths[1].time end)
     local total = #v.you + #v.alts
     for _, f in ipairs(v.friends) do total = total + #f.deaths end
-    v.any = total >= G.DEATHS
+    v.lists, v.killed = lists, total > 0
+    v.any = total >= G.DEATHS or lists.any
     return v
 end
 
@@ -72,12 +80,61 @@ function G.Rows(v, named)
     elseif #v.friends > 1 then
         parts[#parts + 1] = ("%d of your friends"):format(#v.friends)
     end
+    if #parts == 0 then return {} end
     local rows = { "They killed " .. parts[1] }
     if #parts > 1 then rows[2] = "and " .. UI.AndList({ unpack(parts, 2) }) end
     return rows
 end
 
-local function last(d) return (", last time %s in %s"):format(UI.Date(d.time), d.zone or "?") end
+local function last(d, n)
+    return (n == 1 and ", %s in %s" or ", last time %s in %s"):format(UI.Date(d.time), d.zone or "?")
+end
+
+local function newest(v)
+    local d = v.you[1]
+    for _, x in ipairs({ v.alts[1] or false, v.friends[1] and v.friends[1].deaths[1] or false }) do
+        if x and (not d or x.time > d.time) then d = x end
+    end
+    return d
+end
+
+local function quoted(note) return UI.Colored(('"%s"'):format(note), UI.COLOR.white) end
+local function listOwner(f) return f.who or FA.ClassName(f.id) end
+
+-- The warning's lines for a listed player: your note and how often they killed you, or a friend's note and whose
+-- list it is ("On Malric Ashveil's kill list and 2 more friends'").
+function G.ListRows(v)
+    local l, rows = v.lists, {}
+    local mine = l.mine
+    local note = mine and mine.note or l.friends[1].entry.note
+    if note ~= "" then rows[1] = quoted(note) end
+    if mine then
+        if note == "" then rows[1] = "On your kill list" end
+        local kills, n = G.Rows(v), #v.you + #v.alts
+        for _, f in ipairs(v.friends) do n = n + #f.deaths end
+        if #kills > 0 then kills[#kills] = kills[#kills] .. last(newest(v), n) .. "." end
+        for _, r in ipairs(kills) do rows[#rows + 1] = r end
+        return rows
+    end
+    local more = #l.friends - 1
+    rows[#rows + 1] = "On " .. listOwner(l.friends[1]) .. "'s kill list"
+        .. (more > 0 and (" and %d more %s"):format(more, UI.Plural(more, "friend's", "friends'")) or "")
+    return rows
+end
+
+-- "on your kill list: "note"", or "on the kill lists of you: "note" and Malric Ashveil: "note"".
+local function listPart(lists)
+    local who = {}
+    if lists.mine then who[1] = { mine = true, note = lists.mine.note } end
+    for _, f in ipairs(lists.friends) do who[#who + 1] = { name = listOwner(f), note = f.entry.note } end
+    local function noted(e) return e.note ~= "" and (': "%s"'):format(e.note) or "" end
+    if #who == 1 then
+        return ("on %s kill list%s"):format(who[1].mine and "your" or who[1].name .. "'s", noted(who[1]))
+    end
+    local each = {}
+    for i, e in ipairs(who) do each[i] = (e.mine and "you" or e.name) .. noted(e) end
+    return "on the kill lists of " .. UI.AndList(each)
+end
 
 -- After a part with its own commas ("you once, last time today in Duskwood"), the last "and" takes one too.
 local function andList(parts)
@@ -91,7 +148,7 @@ end
 -- The chat line names everyone; the first one named says when and where.
 function G.ChatLine(name, v)
     local parts = {}
-    if #v.you > 0 then parts[#parts + 1] = "you " .. UI.Times(#v.you) .. last(v.you[1]) end
+    if #v.you > 0 then parts[#parts + 1] = "you " .. UI.Times(#v.you) .. last(v.you[1], #v.you) end
     local alts, order = {}, {}
     for _, d in ipairs(v.alts) do
         if not alts[d.name] then order[#order + 1] = d.name end
@@ -100,13 +157,13 @@ function G.ChatLine(name, v)
     end
     for _, alt in ipairs(order) do
         local a = alts[alt]
-        parts[#parts + 1] = painted(alt, ownClass(a.d)) .. " " .. UI.Times(a.n) .. (#parts == 0 and last(a.d) or "")
+        parts[#parts + 1] = painted(alt, ownClass(a.d)) .. " " .. UI.Times(a.n) .. (#parts == 0 and last(a.d, a.n) or "")
     end
     local friends = {}
     for _, f in ipairs(v.friends) do
         local first = #parts == 0 and #friends == 0
         friends[#friends + 1] = (#v.friends == 1 and friendWord(f) or friendName(f)) .. " " .. UI.Times(#f.deaths)
-            .. (first and last(f.deaths[1]) or "")
+            .. (first and last(f.deaths[1], #f.deaths) or "")
     end
     if #friends == 1 then
         parts[#parts + 1] = friends[1]
@@ -114,14 +171,19 @@ function G.ChatLine(name, v)
         friends[1] = "your friends " .. friends[1]
         parts[#parts + 1] = UI.AndList(friends)
     end
-    return ("%s is near. They killed %s."):format(name, andList(parts))
+    local killed = #parts > 0 and (" They killed %s."):format(andList(parts)) or ""
+    if v.lists and v.lists.any then return ("%s is near, %s.%s"):format(name, listPart(v.lists), killed) end
+    return ("%s is near.%s"):format(name, killed)
 end
 
 function G.Show(name, v, classFile)
     local shown = painted(name, classFile)
     if ns.InBattle() then return UI.Say(G.ChatLine(shown, v)) end
     frame = frame or UI.RaidWarning(G.POP)
-    frame:Warn(shown .. " is near.\n" .. table.concat(G.Rows(v), "\n") .. ".", G.SHOWN)
+    local listed = v.lists and v.lists.any
+    local rows = listed and G.ListRows(v) or G.Rows(v)
+    if not listed then rows[#rows] = rows[#rows] .. "." end
+    frame:Warn(shown .. " is near.\n" .. table.concat(rows, "\n"), G.SHOWN)
     PlaySound(G.HORN[UnitFactionGroup("player")] or G.HORN.Alliance)
     UI.Say(G.ChatLine(shown, v))
 end
@@ -156,7 +218,7 @@ function G.Check(name, classFile)
     if not v.any then return end
     warned[name] = now
     G.Show(name, v, classFile)
-    if not ns.InBattle() then tellFriends(name, v, classFile) end
+    if not ns.InBattle() and v.killed then tellFriends(name, v, classFile) end
 end
 
 -- Revenge reads the name here: PARTY_KILL gives only the GUID.
@@ -189,7 +251,7 @@ L.On("K", function(id, p)
     if not ns.db.settings.grudge or not F.Shares(id) then return end
     local name, zone, victim, n = p[3], p[4], p[5], tonumber(p[6]) or 0
     if not name or name == "" then return end
-    local mine = #ns.Deaths({ player = name, since = time() - G.DAYS * 86400, noBattle = true })
+    local mine = #ns.Deaths({ player = name, since = G.Since(name), noBattle = true })
     local k = F.Known(id)
     UI.Say(G.FriendLine(painted(name, p[7] ~= "" and p[7] or nil), painted(k.char or F.Name(id), k.class),
         zone ~= "" and zone or "?", painted(victim ~= "" and victim or "?", p[8] ~= "" and p[8] or nil), n, mine))
