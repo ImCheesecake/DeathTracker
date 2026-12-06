@@ -33,9 +33,8 @@ end
 
 local function menu(root)
     root:CreateTitle("Wanted poster")
-    UI.MenuTooltip(root:CreateCheckbox("Keep on screen", kept, function()
-        ns.db.settings.posterKept = not kept()
-    end), "Keep on screen", "Stays up until you close it, even after a reload. Shows your nemesis as it changes.")
+    UI.MenuCheckbox(root, "Keep on screen", kept, function(on) ns.db.settings.posterKept = on end,
+        "Stays up until you close it, even after a reload. Shows your nemesis as it changes.")
     root:CreateDivider()
     root:CreateButton("Close", close)
 end

@@ -2,7 +2,7 @@ local addonName, ns = ...
 local UI = ns.UI
 
 local DBIcon = LibStub("LibDBIcon-1.0")
-local CLICKS = { "Left-click: Open / close", "Right-click: Settings" }
+local CLICKS = { ns.OPEN_CLICK, "Right-click: Settings" }
 
 local function click(button)
     if button == "RightButton" then return ns.OpenOptions() end

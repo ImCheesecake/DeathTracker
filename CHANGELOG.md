@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.10.0 (2026-12-06)
+
+Lock the counter in place, and let clicks go through it.
+
+### New
+
+- **Corner counter:** **Lock position and size** stops dragging and resizing. **Let clicks through** sends clicks, camera turns and mouseover to the world behind it; hold **ALT** over it to click it (pick the key in **Hold to click the counter**). Both are in the settings and the counter's right-click menu.
+
+### Changed
+
+- **Settings:** every dropdown has arrows to step through its choices.
+
+### Fixed
+
+- **Deaths:** Spirit of Redemption now counts as one death. It no longer adds a second death by "Something" when the angel fades.
+
 ## 1.9.1 (2026-12-06)
 
 A fix for Holy priests.

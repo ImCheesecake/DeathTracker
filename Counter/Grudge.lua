@@ -1,6 +1,3 @@
--- The grudge warning: a player who killed you, your other characters or friends twice in the last 7 days,
--- outside battlegrounds and arenas, comes into view (target, mouse-over or nameplate): a raid warning, a
--- horn and a line in chat, only the line inside a battleground. Friends who share counts get a chat line.
 local _, ns = ...
 local UI, F, L, KL, FA = ns.UI, ns.Friends, ns.FriendsLink, ns.KillList, ns.FriendsAlerts
 local G = {}
@@ -23,8 +20,6 @@ function G.Since(name, lists)
     return time() - G.DAYS * 86400
 end
 
--- Whom a player killed: you (this character), your other characters and friends who share counts, newest
--- death first in each, and whose kill lists name them.
 function G.Victims(name)
     local lists = KL.Lists(name)
     local since, me = G.Since(name, lists), ns.CharacterKey()
@@ -50,7 +45,6 @@ local function painted(name, class)
     return color and UI.Colored(name, color) or name
 end
 
--- A friend's character that died, in its class colour.
 local function friendName(f)
     local c = f.id and F.Char(F.Record(f.id), f.deaths[1].name)
     return painted(f.deaths[1].name, f.class or (c and c.class))
@@ -61,14 +55,11 @@ G.Painted = painted
 local function friendWord(f) return "your friend " .. friendName(f) end
 G.FriendName = friendName
 
--- One other character, by name; deaths of several: nil.
 local function oneAlt(alts)
     for _, d in ipairs(alts) do if d.name ~= alts[1].name then return nil end end
     return painted(alts[1].name, ownClass(alts[1]))
 end
 
--- The rows under "<name> is near.": "They killed you 2 times" / "and your friend Grimtusk once"; several
--- friends: "and 3 of your friends". named: one other character by its name.
 function G.Rows(v, named)
     local parts = {}
     if #v.you > 0 then parts[#parts + 1] = "you " .. UI.Times(#v.you) end
@@ -101,8 +92,6 @@ end
 local function quoted(note) return UI.Colored(('"%s"'):format(note), UI.COLOR.white) end
 local function listOwner(f) return f.who or FA.ClassName(f.id) end
 
--- The warning's lines for a listed player: your note and how often they killed you, or a friend's note and whose
--- list it is ("On Malric Ashveil's kill list and 2 more friends'").
 function G.ListRows(v)
     local l, rows = v.lists, {}
     local mine = l.mine
@@ -122,7 +111,6 @@ function G.ListRows(v)
     return rows
 end
 
--- "on your kill list: "note"", or "on the kill lists of you: "note" and Malric Ashveil: "note"".
 local function listPart(lists)
     local who = {}
     if lists.mine then who[1] = { mine = true, note = lists.mine.note } end
@@ -145,7 +133,6 @@ local function andList(parts)
     return text
 end
 
--- The chat line names everyone; the first one named says when and where.
 function G.ChatLine(name, v)
     local parts = {}
     if #v.you > 0 then parts[#parts + 1] = "you " .. UI.Times(#v.you) .. last(v.you[1], #v.you) end
@@ -188,7 +175,6 @@ function G.Show(name, v, classFile)
     UI.Say(G.ChatLine(shown, v))
 end
 
--- Who to name to friends, with its class: you, else the character it killed, else the friend.
 local function victimOf(v)
     if #v.you > 0 then return v.you[1].name, #v.you, ownClass(v.you[1]) end
     if #v.alts > 0 then return v.alts[1].name, #v.alts, ownClass(v.alts[1]) end
@@ -240,8 +226,6 @@ ns.OnEvent("PLAYER_TARGET_CHANGED", function() seen("target") end)
 ns.OnEvent("UPDATE_MOUSEOVER_UNIT", function() seen("mouseover") end)
 ns.OnEvent("NAME_PLATE_UNIT_ADDED", seen)
 
--- A friend saw a player who killed one of you: "Jugger Stormhammer is near Grimtusk in Duskwood. They killed you 3 times."
--- mine: how often it killed you (any character) lately; else the friend's count for victim. Names come painted.
 function G.FriendLine(name, friend, zone, victim, n, mine)
     local killed = mine > 0 and "you " .. UI.Times(mine) or victim .. " " .. UI.Times(n)
     return ("%s is near %s in %s. They killed %s."):format(name, friend, zone, killed)
@@ -257,7 +241,6 @@ L.On("K", function(id, p)
         zone ~= "" and zone or "?", painted(victim ~= "" and victim or "?", p[8] ~= "" and p[8] or nil), n, mine))
 end)
 
--- The settings' Preview: a player who killed you twice, nothing saved or sent.
 function G.Preview()
     local d = { name = "you", time = time() - 86400, zone = "Duskwood" }
     G.Show("Jugger Stormhammer", { you = { d, d }, alts = {}, friends = {} }, "SHAMAN")

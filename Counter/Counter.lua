@@ -42,6 +42,27 @@ end
 
 local function isLayout(layout) return ns.db.settings.counterLayout == layout end
 
+ns.OPEN_CLICK = "Left-click: Open / close"
+ns.COUNTER_LOCK = { key = "counterLock", label = "Lock position and size", tip = "Stops dragging and resizing the counter." }
+ns.COUNTER_THROUGH = { key = "counterClickThrough", label = "Let clicks through",
+    tip = "Clicks, camera turns and mouseover reach the world behind the counter. Its tooltips still show." }
+local LOCK_OFF = "Turn on Lock position and size first."
+local HELD_TIP = { ns.OPEN_CLICK, "Right-click: Layout, lock and settings" }
+
+local function setting(key) return function() return ns.db.settings[key] end end
+
+local function toggle(root, s, enabled)
+    UI.MenuCheckbox(root, s.label, setting(s.key), function(on) ns.db.settings[s.key] = on end,
+        function() return enabled() and s.tip or LOCK_OFF end, enabled)
+end
+
+function ns.LockCounter(frame, spots)
+    UI.Lockable(frame, spots, function()
+        local s = ns.db.settings
+        return s.counterLock, s.counterClickThrough, s.counterClickKey
+    end, "Death Tracker", HELD_TIP)
+end
+
 function ns.LayoutMenu(f)
     UI.RightClickMenu(f, function(root)
         root:CreateTitle("Layout")
@@ -56,6 +77,8 @@ function ns.LayoutMenu(f)
             show:SetEnabled(false)
             UI.MenuTooltip(show, "Show wanted poster", "No nemesis yet: a mob needs 3 kills on this character.")
         end
+        toggle(root, ns.COUNTER_LOCK, function() return true end)
+        toggle(root, ns.COUNTER_THROUGH, setting("counterLock"))
         root:CreateButton("Open settings", function() ns.OpenOptions() end)
     end)
 end
@@ -109,6 +132,7 @@ local function create()
         parts.nemesis.value, parts.nemesis.rest }) do
         table.insert(parts.texts, t)
     end
+    ns.LockCounter(frame, { parts.aliveSpot })
     C_Timer.NewTicker(1, function() tick() end)
     frame.parts = parts
     ns.counter = frame

@@ -44,7 +44,7 @@ function KL.SetNote(name, note)
     share()
 end
 
--- What friends get: the newest KL.SHARED, in name order so the record only changes when the list does.
+-- In name order, so the record only changes when the list does.
 function KL.Entries()
     local out = {}
     for name, e in pairs(list()) do
@@ -56,7 +56,6 @@ function KL.Entries()
     return out
 end
 
--- Whose lists name this player: yours, and each friend who shares counts, newest first.
 function KL.Lists(name)
     local out = { mine = KL.Get(name), friends = {} }
     for _, rec in ipairs(F.Players()) do

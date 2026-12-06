@@ -56,6 +56,7 @@ local function createBar()
         parts.dividers[i] = UI.Divider(frame, true)
         parts.dividers[i]:SetHeight(LINE)
     end
+    ns.LockCounter(frame, { parts.alive.spot })
     C_Timer.NewTicker(1, function() tick() end)
     frame.parts = parts
     ns.bar = frame

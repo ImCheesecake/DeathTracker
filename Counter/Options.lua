@@ -27,6 +27,21 @@ local function preview(kind)
     ns.Preview(kind)
 end
 
+local KEYS = {
+    { value = "ALT", text = ALT_KEY, short = ALT_KEY_TEXT },
+    { value = "CTRL", text = CTRL_KEY, short = CTRL_KEY_TEXT },
+    { value = "SHIFT", text = SHIFT_KEY, short = SHIFT_KEY_TEXT },
+}
+
+local function keyTip()
+    local lines = { "While clicks go through the counter, hold this key over it to click it: left-click opens your "
+        .. "history, right-click its menu." }
+    for _, k in ipairs(KEYS) do
+        table.insert(lines, UI.Colored(k.text .. ":", UI.COLOR.white) .. " Hold " .. k.short .. " to click the counter.")
+    end
+    return table.concat(lines, "\n\n")
+end
+
 local function button(label, text, tooltip, click, isOn)
     return { kind = "button", label = label, text = text, tooltip = tooltip, click = click, isOn = isOn }
 end
@@ -34,6 +49,8 @@ end
 ns.OnEvent("PLAYER_LOGIN", function()
     local counter = check("counter", "Show the corner counter",
         "Deaths on this character, the last two deaths and time played this life. With Streamer.bot on, this stream's deaths.")
+    local lock = check(ns.COUNTER_LOCK.key, ns.COUNTER_LOCK.label, ns.COUNTER_LOCK.tip, counter)
+    local through = check(ns.COUNTER_THROUGH.key, ns.COUNTER_THROUGH.label, ns.COUNTER_THROUGH.tip, lock)
     local card = check("card", "Show the death card", "The card that shows what killed you, for 7 seconds.")
     local poster = check("poster", "Show the wanted poster",
         "When a mob becomes your nemesis, when it kills you again, and when you kill one.", card)
@@ -63,6 +80,12 @@ ns.OnEvent("PLAYER_LOGIN", function()
         { kind = "dropdown", label = "Counter layout", tooltip = "The same choice as right-clicking the counter.",
             under = counter, default = ns.DEFAULTS.counterLayout, choices = ns.LAYOUTS,
             get = function() return ns.db.settings.counterLayout end, set = ns.SetLayout },
+        lock,
+        through,
+        { kind = "dropdown", label = "Hold to click the counter", tooltip = keyTip, under = through,
+            default = ns.DEFAULTS.counterClickKey, choices = KEYS,
+            get = function() return ns.db.settings.counterClickKey end,
+            set = function(value) ns.db.settings.counterClickKey = value end },
         card,
         check("cardBattlegrounds", "Show it in BGs and arenas",
             "The death card in battlegrounds and arenas. Off: no card there. Every death still counts.", card),

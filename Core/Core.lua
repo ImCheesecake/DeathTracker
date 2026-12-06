@@ -11,7 +11,7 @@ local hooks = {}
 ns.DEFAULTS = { streamerbot = false, counter = true, counterPanel = true, counterLayout = "box",
     counterAllTime = true, allTimePerCharacter = false, chatDelay = 0, card = true, cardBattlegrounds = false, counterScale = 1, barScale = 1,
     cardScale = 0.6, posterScale = 1, historyScale = 1, tooltips = true, grudge = true, poster = true, posterSounds = true, posterKept = false, minimapButton = true,
-    recapMusic = true }
+    recapMusic = true, counterLock = false, counterClickThrough = false, counterClickKey = "ALT" }
 
 function ns.OnChange(fn) table.insert(listeners.change, fn) end
 function ns.OnDeath(fn) table.insert(listeners.death, fn) end

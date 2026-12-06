@@ -776,5 +776,6 @@ SlashCmdList.DEATHTRACKER = function(msg)
     if command == "deleted" and ns.DeletedDemo then return ns.DeletedDemo() end
     if command == "killlist" and ns.KillListDemo then return ns.KillListDemo() end
     if command == "revenge" and ns.RevengeDemo then return ns.RevengeDemo() end
+    if command == "longcounter" and ns.CounterDemo then return ns.CounterDemo() end
     ns.ToggleHistory()
 end

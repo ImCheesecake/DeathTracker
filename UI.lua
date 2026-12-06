@@ -425,8 +425,6 @@ function UI.CopyBox(title, text, help)
     end
 end
 
--- One line that scrolls, with a grey hint while empty and "41 / 60" under it. Saves on Enter or leaving the
--- box; Escape puts the saved text back.
 function UI.NoteBox(parent, width, most)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(width, 40)
@@ -509,7 +507,15 @@ function UI.RightClickMenu(frame, fill, has)
 end
 
 function UI.MenuTooltip(element, title, text)
-    element:SetTooltip(function(tooltip) tipLines(tooltip, title, text) end)
+    element:SetTooltip(function(tooltip) tipLines(tooltip, title, type(text) == "function" and text() or text) end)
+end
+
+-- Blizzard's menu reads enabled and the tooltip each time it refreshes, so one box can enable another.
+function UI.MenuCheckbox(root, label, get, set, tip, enabled)
+    local box = root:CreateCheckbox(label, get, function() set(not get()) end)
+    if enabled then box:SetEnabled(enabled) end
+    UI.MenuTooltip(box, label, tip)
+    return box
 end
 
 -- Game text has no letter spacing.
@@ -903,7 +909,9 @@ function UI.Movable(frame, store, point, x, y, under, grow)
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", frame.StartMoving)
+    frame:SetScript("OnDragStart", function(self)
+        if not self.locked then self:StartMoving() end
+    end)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local h
@@ -1152,24 +1160,30 @@ function OPTION_ROW.buttons(row, frame, def)
     end
 end
 
-function UI.Dropdown(parent, width, choices, get, set)
-    local d = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
-    d:SetWidth(width)
+local function radios(d, choices, get, set)
     d:SetupMenu(function(_, root)
         for _, c in ipairs(type(choices) == "function" and choices() or choices) do
             root:CreateRadio(c.text, function(value) return get() == value end, set, c.value)
         end
     end)
+end
+
+function UI.Dropdown(parent, width, choices, get, set)
+    local d = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+    d:SetWidth(width)
+    radios(d, choices, get, set)
     return d
 end
 
 function OPTION_ROW.dropdown(row, frame, def)
     optionLabel(row, frame, def)
-    local d = UI.Dropdown(frame, 160, def.choices, def.get, def.set)
-    d:SetPoint("LEFT", frame, "CENTER", -80, 0)
-    d:HookScript("OnEnter", function(self) optionTip(self, def) end)
-    d:HookScript("OnLeave", hideTooltip)
-    row.control = d
+    local s = CreateFrame("Frame", nil, frame, "SettingsDropdownWithButtonsTemplate")
+    s:SetPoint("LEFT", frame, "CENTER", -48, 3)
+    radios(s.Dropdown, def.choices, def.get, def.set)
+    s.Dropdown:HookScript("OnEnter", function(self) optionTip(self, def) end)
+    s.Dropdown:HookScript("OnLeave", hideTooltip)
+    function s.GenerateMenu() s.Dropdown:GenerateMenu() end
+    row.control = s
 end
 
 function OPTION_ROW.slider(row, frame, def)
@@ -1376,6 +1390,48 @@ function UI.TipSpot(parent, title, text)
     f:SetPropagateMouseClicks(true)
     hoverTip(f, title, text)
     return f
+end
+
+local KEY_DOWN = { ALT = IsAltKeyDown, CTRL = IsControlKeyDown, SHIFT = IsShiftKeyDown }
+
+-- With clicks passed on too, a click the frame also takes reaches the world as well; switching mid-press
+-- would lose the click.
+local function letThrough(frame, through)
+    for _, r in ipairs({ frame, frame.tab }) do
+        r:SetMouseMotionEnabled(true)
+        r:SetMouseClickEnabled(not through)
+        r:SetPropagateMouseMotion(through)
+        r:SetPropagateMouseClicks(through)
+    end
+    for _, spot in ipairs(frame.spots) do spot:SetPropagateMouseMotion(through) end
+end
+
+function UI.Lockable(frame, spots, state, tipTitle, tipLines)
+    frame.spots = spots
+    local through, tip = false, false
+    local driver = CreateFrame("Frame", nil, frame)
+    driver:SetScript("OnUpdate", function()
+        if IsMouseButtonDown() then return end
+        local locked, clickThrough, key = state()
+        frame.locked = locked
+        if frame.grip then frame.grip:SetShown(not locked) end
+        local tab = frame.tab
+        local over = (frame:IsMouseOver() or (tab and tab:IsShown() and tab:IsMouseOver())) and not IsMouselooking()
+        local held = locked and clickThrough and over and (KEY_DOWN[key] or IsAltKeyDown)()
+        local want = locked and clickThrough and not held
+        if want ~= through then
+            through = want
+            letThrough(frame, want)
+        end
+        if held ~= tip then
+            tip = held
+            if held then
+                UI.Tooltip(frame, tipTitle, nil, tipLines, nil, "ANCHOR_BOTTOM")
+            elseif GameTooltip:IsOwned(frame) then
+                GameTooltip:Hide()
+            end
+        end
+    end)
 end
 
 function UI.FilterButton(parent, fill, isDefault, reset, changed, resetTip)
@@ -2119,7 +2175,6 @@ end
 
 local WIN = { shineW = 92, delay = 0.3, sweep = 0.9, fade = 0.3, shine = 0.9 }
 
--- A win on a popup: its framed icon glowing, one shine across.
 function UI.Win(frame, icon)
     local glow = UI.Glow(frame, icon)
     local shine = atlas(frame, "Evergreen-toast-celebration-Shine", "OVERLAY")
