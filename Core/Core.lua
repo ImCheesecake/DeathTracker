@@ -429,6 +429,18 @@ end
 local RECAP_WAIT, RECAP_RETRY = 0.3, 0.7
 -- The killing blow's timestamp is Unix time, within a second of PLAYER_DEAD.
 local RECAP_AGE = 5
+-- Spirit of Redemption's angel counts as alive for 15 s, and its end fires PLAYER_DEAD again with no new hit.
+local SAME_DEATH = 20
+local function justDied(at)
+    local d = ns.db.deaths[#ns.db.deaths]
+    return d and d.char == charKey and at - d.time <= SAME_DEATH and d
+end
+
+local function keepFirstDeath(d)
+    char.alive, sessionStart, pending = 0, nil, false
+    notify("dying", d.time)
+end
+
 local function readRecap(at, last)
     local events = C_DeathRecap.HasRecapEvents() and C_DeathRecap.GetRecapEvents()
     local e = events and events[1]
@@ -437,7 +449,8 @@ local function readRecap(at, last)
     if e and recapID(e) ~= ns.db.lastRecap then
         record(at, e, events)
     elseif last then
-        record(at, nil)
+        local first = justDied(at)
+        if first then keepFirstDeath(first) else record(at, nil) end
     else
         C_Timer.After(RECAP_RETRY, function() readRecap(at, true) end)
     end

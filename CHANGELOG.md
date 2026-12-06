@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.1 (2026-12-06)
+
+A fix for Holy priests.
+
+### Fixed
+
+- **Deaths:** Spirit of Redemption now counts as one death. It no longer adds a second death by "Something" when the angel fades.
+
 ## 1.9.0 (2026-12-06)
 
 A kill list, and a closer look at who killed you.
