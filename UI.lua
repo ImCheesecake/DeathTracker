@@ -1288,6 +1288,8 @@ function UI.Window(name, width, height, top, store)
     f:SetToplevel(true)
     f:SetPortraitToAsset(UI.ICON)
     ButtonFrameTemplate_HideButtonBar(f)
+    -- Blizzard's close calls HideUIPanel, which in combat refuses addon code ("Interface action failed").
+    f.CloseButton:SetScript("OnClick", function() f:Hide() end)
     FrameTemplate_SetAtticHeight(f, top)
     f.Inset.Bg:SetTexture("Interface\\Collections\\CollectionsBackgroundTile", "REPEAT", "REPEAT")
     f.wash = f.Inset:CreateTexture(nil, "BACKGROUND", nil, -4)
@@ -1383,7 +1385,7 @@ local function hoverTip(frame, title, text)
     frame:HookScript("OnLeave", hideTooltip)
 end
 
--- A frame takes the clicks under it even with only mouse motion on; propagating passes them on.
+-- Hooking OnEnter turns the frame's clicks back on; propagating passes them on.
 function UI.TipSpot(parent, title, text)
     local f = CreateFrame("Frame", nil, parent)
     f:SetMouseMotionEnabled(true)
@@ -1394,21 +1396,24 @@ end
 
 local KEY_DOWN = { ALT = IsAltKeyDown, CTRL = IsControlKeyDown, SHIFT = IsShiftKeyDown }
 
--- With clicks passed on too, a click the frame also takes reaches the world as well; switching mid-press
--- would lose the click.
 local function letThrough(frame, through)
     for _, r in ipairs({ frame, frame.tab }) do
         r:SetMouseMotionEnabled(true)
         r:SetMouseClickEnabled(not through)
-        r:SetPropagateMouseMotion(through)
-        r:SetPropagateMouseClicks(through)
     end
-    for _, spot in ipairs(frame.spots) do spot:SetPropagateMouseMotion(through) end
+end
+
+-- Mouseover reaches the world only with motion passed on, which with clicks on still shows the world's
+-- pointer. The game blocks SetPropagateMouseMotion in combat ("Interface action failed because of an
+-- AddOn"), so it waits until combat ends.
+local function passMotion(frame, on)
+    for _, r in ipairs({ frame, frame.tab }) do r:SetPropagateMouseMotion(on) end
+    for _, spot in ipairs(frame.spots) do spot:SetPropagateMouseMotion(on) end
 end
 
 function UI.Lockable(frame, spots, state, tipTitle, tipLines)
     frame.spots = spots
-    local through, tip = false, false
+    local through, passed, tip = false, false, false
     local driver = CreateFrame("Frame", nil, frame)
     driver:SetScript("OnUpdate", function()
         if IsMouseButtonDown() then return end
@@ -1422,6 +1427,10 @@ function UI.Lockable(frame, spots, state, tipTitle, tipLines)
         if want ~= through then
             through = want
             letThrough(frame, want)
+        end
+        if want ~= passed and not InCombatLockdown() then
+            passed = want
+            passMotion(frame, want)
         end
         if held ~= tip then
             tip = held

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.10.1 (2026-12-06)
+
+Two fixes for combat.
+
+### Fixed
+
+- **Corner counter:** Holding **ALT** over the locked counter in combat no longer shows "Interface action failed".
+- **History window:** The close button works in combat.
+
 ## 1.10.0 (2026-12-06)
 
 Lock the counter in place, and let clicks go through it.
