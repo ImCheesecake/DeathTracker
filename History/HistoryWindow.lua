@@ -157,7 +157,7 @@ function Shell.FriendColor(id)
     local F, L = ns.Friends, ns.FriendsLink
     if F.IsGuildOnly(id) then
         local rec = F.Record(id)
-        return UI.ClassColor(rec and rec.chars[1] and rec.chars[1].class) or UI.FriendColor("character")
+        return UI.PlayerColor(rec and rec.chars[1] and rec.chars[1].class, true)
     end
     if not L.Online(F.Current(id)) and not L.Battleground(id) then return UI.FriendColor("offline") end
     return UI.FriendColor(F.Known(id).tag and "bnet" or "character")
@@ -176,14 +176,14 @@ local function showing()
         local who = Shell.ColoredName(state.friend)
         if state.friendChar then
             local c = ns.Friends.Char(ns.Friends.Record(state.friend), state.friendChar, state.friendGone)
-            who = who .. "'s " .. UI.Colored(UI.CharName(state.friendChar), UI.ClassColor(c and c.class) or UI.COLOR.text)
+            who = who .. "'s " .. UI.PlayerName(UI.CharName(state.friendChar), c and c.class, true)
         end
         local own = current.FriendShowing and current.FriendShowing(who)
         if own then return own end
         parts[1] = who
     elseif state.char then
         local c = ns.db.characters[state.char]
-        parts[#parts + 1] = UI.Colored(UI.CharName(c.name), UI.ClassColor(c.class) or UI.COLOR.text)
+        parts[#parts + 1] = UI.PlayerName(UI.CharName(c.name), c.class, true)
     elseif state.ruleset then
         parts[#parts + 1] = state.ruleset .. " characters"
     end
@@ -264,14 +264,25 @@ local function buildCharacter(row)
         refresh()
     end)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    Shell.StopSharingMenu(row, function(self) return self.item.friend end)
+end
+
+function Shell.StopSharingMenu(row, idOf)
     UI.RightClickMenu(row, function(root)
-        local id = row.item.friend
+        local id = idOf(row)
         local name = ns.Friends.Name(id)
         root:CreateButton(("Stop sharing with %s"):format(name), function()
             UI.Ask(("Stop sharing death counts with %s?"):format(name), "You leave each other's lists. You can ask again later.",
                 function() ns.FriendsAsk.StopSharing(id) end)
         end)
-    end, function(self) return self.item.friend ~= nil and not ns.Friends.IsGuildOnly(self.item.friend) end)
+    end, function(self)
+        local id = idOf(self)
+        return id ~= nil and not ns.Friends.IsGuildOnly(id)
+    end)
+end
+
+function Shell.StopSharingHint(help, id)
+    return ns.Friends.IsGuildOnly(id) and help or help .. "\nRight-click to stop sharing."
 end
 
 local function buildRealm(row)
@@ -325,7 +336,7 @@ local function characterTip(row, item)
         for _, c in ipairs(item.chars) do names[#names + 1] = UI.CharName(c.name) .. " " .. c.level end
         local help = (onFriends and "Show %s's records." or #item.chars > 1 and "Show %s's deaths on every character."
             or "Show %s's deaths."):format(item.name)
-        if not ns.Friends.IsGuildOnly(item.friend) then help = help .. "\nRight-click to stop sharing." end
+        help = Shell.StopSharingHint(help, item.friend)
         local lines = { UI.TipPair("Characters", table.concat(names, ", ")) }
         local where = not ns.FriendsLink.Online(ns.Friends.Current(item.friend)) and ns.FriendsLink.Battleground(item.friend)
         if where then
@@ -347,7 +358,7 @@ local function characterItems()
         local list = c.deleted and gone or byRuleset[r] or {}
         if not c.deleted then byRuleset[r] = list end
         table.insert(list, { kind = "character", key = key, name = c.name, level = c.level, faction = mixed and c.faction or nil,
-            color = UI.ClassColor(c.class), deaths = #ns.Deaths(f), selected = not state.friend and state.char == key, gone = c.deleted })
+            color = UI.PlayerColor(c.class, true), deaths = #ns.Deaths(f), selected = not state.friend and state.char == key, gone = c.deleted })
         total = total + 1
     end
     f.char = nil
@@ -419,7 +430,7 @@ local function friendItems(items)
                     for _, c in ipairs(chars) do
                         items[#items + 1] = { kind = "character", friend = id, friendChar = c.name, name = c.name, indent = true,
                             faction = mixed and c.faction or nil,
-                            color = UI.ClassColor(c.class), level = c.level, deaths = paneCount(rec, c),
+                            color = UI.PlayerColor(c.class, true), level = c.level, deaths = paneCount(rec, c),
                             gone = c.deleted, selected = state.friendChar == c.name and state.friendGone == c.deleted }
                     end
                 end
@@ -672,7 +683,7 @@ function Shell.DeathPick(panel, d, whose)
     local of = whose and whose.of or not whose and state.friend
     local c = of and ns.Friends.Char(ns.Friends.Record(of), d.name) or ns.db.characters[d.char]
     local who = UI.CharName(d.name) .. (d.level and " " .. UI.Colored(d.level, UI.COLOR.faint) or "")
-    panel:Pick(who, c and UI.ClassColor(c.class) or UI.COLOR.text, UI.At(d.time, true),
+    panel:Pick(who, UI.PlayerColor(c and c.class, true), UI.At(d.time, true),
         function() Shell.Focus({ death = d, of = whose and whose.of, mine = whose and whose.mine }) end,
         "Show this death", "Opens it on the Deaths page.")
 end
@@ -683,6 +694,44 @@ end
 
 function Shell.KillerButton(panel, name, player, focus)
     Shell.FocusButton(panel, ("Show every death %s caused"):format(player and "they" or "it"), focus, name .. " caused")
+end
+
+local focusNote
+
+function Shell.KillListTint(name) return name and ns.KillList.Get(name) and UI.COLOR.listed or nil end
+
+function Shell.KillListLines(lines, name)
+    local lists = ns.KillList.Lists(name)
+    local e = lists.mine or lists.friends[1] and lists.friends[1].entry
+    if lists.mine then
+        lines[#lines + 1] = UI.TipPair("On your kill list", "added " .. UI.Date(lists.mine.added))
+    elseif e then
+        lines[#lines + 1] = UI.Muted("On ") .. ns.FriendsAlerts.ClassName(lists.friends[1].id) .. UI.Muted("'s kill list")
+    end
+    if e and e.note ~= "" then lines[#lines + 1] = ('"%s"'):format(e.note) end
+end
+
+function Shell.KillListControls(panel, name, classFile, color)
+    local KL = ns.KillList
+    local colored, entry = UI.Colored(name, color), KL.Get(name)
+    if not entry then
+        panel:Button("Add to kill list", function()
+            KL.Add(name, classFile)
+            focusNote = true
+            refresh()
+        end, "Add to kill list", ("Warns you and your friends whenever %s is near, even after one kill. You can add a note.")
+            :format(colored))
+        return
+    end
+    panel:Button("Take off kill list", function()
+        KL.Remove(name)
+        refresh()
+    end, "Take off kill list", ("Stops the warnings about %s and deletes your note. Two kills in 7 days still warn you.")
+        :format(colored))
+    panel:Space(8)
+    panel:Note("Your note, shown in the warning", entry.note, "Why they're on your list", KL.NOTE,
+        function(note) KL.SetNote(name, note) end, focusNote)
+    focusNote = nil
 end
 
 local function showPage(p)

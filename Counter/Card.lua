@@ -58,19 +58,6 @@ local function stack(region, y, height)
     return y + height
 end
 
-local function details(d)
-    local where = ("in %s, at level %d"):format(d.zone or "?", d.level or 0)
-    if d.cause == "mob" or d.cause == "player" then
-        local how = (d.spell or "Melee") .. " " .. where
-        return d.killerClass and (d.killerClass .. ", " .. how) or how
-    elseif d.cause == "self" then
-        return ("Own %s %s"):format(d.spell or "spell", where)
-    elseif d.cause == "fall" and d.amount then
-        return ("Fell for %d damage %s"):format(d.amount, where)
-    end
-    return UI.Capital(where)
-end
-
 local function show(d, hold)
     if not ns.CardShows() then
         if frame then frame:Hide() end
@@ -82,7 +69,7 @@ local function show(d, hold)
     lines.title:SetText(ns.DeathTitle(d))
     UI.Tint(lines.title, UI.CauseColor(d.cause))
     local shift = UI.SetRank(lines.mark, d.killerRank) and MARK + MARK_GAP or 0
-    lines.detail:SetText(details(d))
+    lines.detail:SetText(ns.DeathDetail(d))
     lines.quip:SetText(d.joke)
     local label, text = ns.Trophy(d)
     if label then lines.trophy:Set(UI.Spaced(label:upper(), "thin"), text) end
@@ -135,7 +122,7 @@ local EXAMPLES = {
 }
 function ns.PreviewCard(cause)
     local e = EXAMPLES[cause]
-    if not e then return print("Death Tracker: /deathtracker card mob, player, fall, drown, lava, fire, fatigue or slime") end
+    if not e then return UI.Say("/deathtracker card mob, player, fall, drown, lava, fire, fatigue or slime") end
     local d = { cause = cause, number = 47, time = time() }
     for k, v in pairs(e) do d[k] = v end
     d.joke = ns.Joke(d)

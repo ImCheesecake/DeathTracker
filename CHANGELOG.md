@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.11.0 (2026-12-07)
+
+The kill list is now on the Deaths page too.
+
+### New
+
+- **History window:** On **Deaths**, a death to a player has **Add to kill list** and a note box, as on **Killers**, **Players**. Once they're on your list, their deaths there get a red tint.
+
+### Changed
+
+- **Names:** A player whose class isn't known shows in light purple, not white.
+- **Friends:** A friend's death card says when they died to their own spell.
+
 ## 1.10.1 (2026-12-06)
 
 Two fixes for combat.

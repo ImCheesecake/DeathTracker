@@ -84,7 +84,7 @@ local function fill(char, npc, kind, place, display, who, escapedName)
     showing = { char, npc, kind, place, display, who, escapedName }
     local parts = poster.parts
     local deaths = ns.Deaths({ char = char, npc = npc })
-    local name, kills = ns.db.npcNames[npc] or (deaths[1] and deaths[1].killer), #deaths
+    local name, kills = ns.NpcName(npc), #deaths
     if who then name, kills = who.name, who.kills end
     name = name or (display and "Display " .. display or "NPC " .. npc)
     local repair = 0
@@ -127,18 +127,18 @@ end
 
 local function wanted(d, kind, who, escapedName)
     raise(d.char, d.npc, kind, d.zone, who, escapedName)
-    if ns.db.settings.posterSounds then PlaySound(TROLL_GONG) end
+    ns.Sound("posterSounds", TROLL_GONG)
 end
 
 local function collect(char, npc, who)
     raise(char, npc, "bounty", GetRealZoneText(), who)
-    local sound, this = ns.db.settings.posterSounds, {}
+    local this = {}
     slamFor = this
-    if sound then PlaySound(STAY_DOWN) end
+    ns.Sound("posterSounds", STAY_DOWN)
     C_Timer.After(STAMP_AT, function()
         if slamFor ~= this or not poster:IsShown() then return end
         poster.parts.slam(function()
-            if sound then PlaySound(BOSS_DEFEATED) end
+            ns.Sound("posterSounds", BOSS_DEFEATED)
             UI.Offset(poster, -JOLT)
             C_Timer.After(0.1, function() if slamFor == this then UI.Offset(poster, 0) end end)
         end)
@@ -159,14 +159,11 @@ end
 
 local function lastZone(char, npc) return ns.Deaths({ char = char, npc = npc }, 1)[1].zone end
 
-local function escapedName(npc)
-    local last = ns.Deaths({ npc = npc }, 1)[1]
-    return ns.db.npcNames[npc] or (last and last.killer) or "Your nemesis"
-end
+local function escapedName(npc) return ns.NpcName(npc) or "Your nemesis" end
 
 local function escape(char, npc)
     raise(char, npc, "escaped", lastZone(char, npc))
-    if ns.db.settings.posterSounds then PlaySound(MISSION_FAILED) end
+    ns.Sound("posterSounds", MISSION_FAILED)
 end
 
 local function onDeath(d, before, escaped)
@@ -177,7 +174,7 @@ local function onDeath(d, before, escaped)
         local now = ns.CharacterNemesis()
         if not now then return escape(d.char, escaped) end
         raise(d.char, now, "new", lastZone(d.char, now), nil, escapedName(escaped))
-        if ns.db.settings.posterSounds then PlaySound(TROLL_GONG) end
+        ns.Sound("posterSounds", TROLL_GONG)
         return
     end
     if not kind then return end
@@ -202,7 +199,7 @@ end
 
 local function showKept()
     local char = ns.CharacterKey()
-    local npc, stamp = ns.Nemesis({ char = char }), ns.db.posterStamp
+    local npc, stamp = ns.CharacterNemesis(), ns.db.posterStamp
     if npc then
         ns.db.posterStamp = nil
         return raise(char, npc, "kept", lastZone(char, npc))
@@ -237,7 +234,7 @@ local EXAMPLE = { npc = 5841, display = 9533, name = "Rocklance", kills = 3, lev
 
 local function previewDeath()
     local char = ns.CharacterKey()
-    local npc = ns.Nemesis({ char = char })
+    local npc = ns.CharacterNemesis()
     local last = npc and ns.Deaths({ char = char, npc = npc }, 1)[1]
     if last then
         local d = {}
@@ -269,7 +266,7 @@ function ns.PreviewPoster(args)
     if kind == "size" and tonumber(value) then
         modelSize = tonumber(value)
         if poster and poster:IsShown() and showing then fill(unpack(showing)) end
-        return print("Death Tracker: model size " .. value)
+        return UI.Say("model size " .. value)
     end
     local id = tonumber(value)
     if (kind == "mob" or kind == "display") and id then
@@ -279,18 +276,18 @@ function ns.PreviewPoster(args)
         fill(char, kind == "mob" and id or 0, "again", last and last.zone or "?", kind == "display" and id or nil)
         pop()
         held = true
-        if ns.db.settings.posterSounds then PlaySound(TROLL_GONG) end
+        ns.Sound("posterSounds", TROLL_GONG)
         return
     end
     if kind == "escaped" or kind == "paid" then
         local d, who = previewDeath()
         raise(d.char, d.npc, kind == "escaped" and "escaped" or "kept", d.zone, who)
         held = true
-        if kind == "escaped" and ns.db.settings.posterSounds then PlaySound(MISSION_FAILED) end
+        if kind == "escaped" then ns.Sound("posterSounds", MISSION_FAILED) end
         return
     end
     if not PREVIEW[kind] then
-        return print("Death Tracker: /deathtracker poster new, again, bounty, escaped, paid, size <n>, mob <NPC ID> or display <ID>")
+        return UI.Say("/deathtracker poster new, again, bounty, escaped, paid, size <n>, mob <NPC ID> or display <ID>")
     end
     ns.Preview(kind)
 end

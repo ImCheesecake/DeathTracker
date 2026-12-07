@@ -22,7 +22,7 @@ local function addLines(tooltip, data)
     killer.char = key
     local mine = ns.Deaths(killer)
     if #mine > 0 then
-        if killer.npc and ns.Nemesis({ char = key }) == killer.npc then
+        if killer.npc and ns.CharacterNemesis() == killer.npc then
             UI.TipLine(tooltip, ("Your nemesis: killed you %s"):format(UI.Times(#mine)), UI.COLOR.trophy)
             UI.TipLine(tooltip, ns.BountyLine(key, killer.npc), UI.COLOR.trophy)
         else

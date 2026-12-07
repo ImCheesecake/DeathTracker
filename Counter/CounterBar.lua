@@ -156,7 +156,7 @@ function refresh()
     local count = ns.CountedDeaths()
     parts.number:SetText(count)
     parts.label:SetText(UI.Plural(count, "death", "deaths"))
-    local allTime = s.streamerbot and s.counterAllTime
+    local allTime = ns.Streaming() and s.counterAllTime
     showColumn(parts.allTime, allTime)
     if allTime then parts.allTime.value:SetText(BreakUpLargeNumbers(ns.AllTimeCount())) end
 

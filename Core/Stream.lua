@@ -12,7 +12,7 @@ end
 
 local function askNewStream()
     local n = ns.StreamCount()
-    if n == 0 or not ns.db.settings.streamerbot then return end
+    if n == 0 or not ns.Streaming() then return end
     local last = ns.Deaths({ stream = true }, 1)[1]
     local detail = ("This stream has %s so far, %s%s."):format(UI.Count(n, "death", "deaths"),
         UI.Plural(n, "", "the last one "), UI.At(last.time))

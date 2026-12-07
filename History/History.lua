@@ -47,6 +47,7 @@ local function zoneOf(d) return d.zone end
 local function placeOf(d) return d.subzone and d.subzone ~= "" and d.subzone or d.zone end
 -- A pet's kill is left out: its owner isn't known.
 local function playerOf(d) return d.cause == "player" and not d.pet and d.killer or nil end
+H.PlayerOf = playerOf
 
 local function byMost(list, field)
     table.sort(list, function(a, b)
@@ -280,6 +281,8 @@ function H.Fight(d)
     f.several = f.attackers > 1
     return f
 end
+
+function H.DeadIn(fight) return fight and #fight.hits > 1 and fight.deadIn or nil end
 
 -- Deaths saved before hits were kept have only their killing blow.
 function H.KillerHits(deaths, isKiller)

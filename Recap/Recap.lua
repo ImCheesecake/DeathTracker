@@ -106,7 +106,7 @@ end
 
 function R.ClassColor(key)
     local c = ns.db.characters[key]
-    return c and UI.ClassColor(c.class) or UI.COLOR.text
+    return UI.PlayerColor(c and c.class, true)
 end
 
 local function compareLine(m)

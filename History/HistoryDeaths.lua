@@ -73,12 +73,12 @@ local function fillDeath(row, item)
     end
     row.time:SetText(date("%H:%M", d.time))
     row.repair:SetText(d.repair and UI.Money(d.repair) or "")
-    row.tint = deathPicked(d) and UI.COLOR.selected or nil
+    row.tint = deathPicked(d) and UI.COLOR.selected or Shell.KillListTint(H.PlayerOf(d))
 end
 
 local function killsLine(d, of, whom)
-    local who = (d.cause == "mob" and d.npc and { npc = d.npc })
-        or (d.cause == "player" and not d.pet and d.killer and { player = d.killer })
+    local player = H.PlayerOf(d)
+    local who = (d.cause == "mob" and d.npc and { npc = d.npc }) or (player and { player = player })
     if not who then return nil end
     who.of = of
     local n = #ns.Deaths(who)
@@ -91,15 +91,12 @@ local function killsLine(d, of, whom)
     return UI.TipPair("Killed " .. whom, text)
 end
 
-local function deathColor(d)
-    return d.cause == "player" and UI.ClassColor(d.killerClassFile) or UI.CauseColor(d.cause)
-end
-
 local function deathTipFor(row, d, of, whom, open)
     local lines = {}
     local function add(text) if text then lines[#lines + 1] = text end end
     add(Shell.KillerLine(d))
     add(killsLine(d, of, whom))
+    if H.PlayerOf(d) then Shell.KillListLines(lines, d.killer) end
     add(UI.TipPair("Character", Shell.CharacterLine(d)))
     if d.alive then add(UI.TipPair(ns.ALIVE_LABEL, UI.Duration(d.alive))) end
     if d.ghost and d.ghost > 0 then add(UI.TipPair("Ghost for", UI.Duration(d.ghost))) end
@@ -114,7 +111,7 @@ local function deathTipFor(row, d, of, whom, open)
                 right = h.hit.amount and BreakUpLargeNumbers(h.hit.amount) or "" }
         end
     end
-    UI.Tooltip(row, UI.RankMarkup(d.killerRank, 16) .. ns.DeathTitle(d), deathColor(d), lines,
+    UI.Tooltip(row, UI.RankMarkup(d.killerRank, 16) .. ns.DeathTitle(d), UI.KillerColor(d.cause, d.killerClassFile), lines,
         open and "Click to close the details." or "Click to show this death's details.")
 end
 Shell.DeathTip = deathTipFor
@@ -138,12 +135,10 @@ local function whereLine(d)
     return verb .. ", " .. UI.At(d.time, true)
 end
 
-local function seconds(s) return ("%.1f s"):format(s) end
-
 local function fightStats(d, fight)
     if not fight then return d.amount and { { "Damage", BreakUpLargeNumbers(d.amount) } } or nil end
     local stats = {}
-    if #fight.hits > 1 and fight.deadIn then stats[#stats + 1] = { "Dead in", seconds(fight.deadIn) } end
+    if H.DeadIn(fight) then stats[#stats + 1] = { "Dead in", UI.Seconds(fight.deadIn) } end
     stats[#stats + 1] = { "Damage", BreakUpLargeNumbers(fight.damage) }
     if fight.several then
         stats[#stats + 1] = { "Attackers", fight.attackers }
@@ -158,7 +153,7 @@ local function hitNote(fight, i)
         if (other.hit.amount or 0) > (h.amount or 0) then biggest = false end
     end
     local who = fight.several and fight.hits[i].source or nil
-    local when = i == 1 and (who and "killing blow" or "Killing blow") or (h.before and seconds(h.before) .. " before") or nil
+    local when = i == 1 and (who and "killing blow" or "Killing blow") or (h.before and UI.Seconds(h.before) .. " before") or nil
     if i == 1 and h.overkill then when = ("%s, %s overkill"):format(when, BreakUpLargeNumbers(h.overkill)) end
     local note = UI.Join(who, when)
     if biggest and #fight.hits > 1 and i > 1 then note = note .. ", biggest hit" end
@@ -185,7 +180,7 @@ local function fightPart(panel, d, whose, why)
         for i, h in ipairs(fight.hits) do
             local amount = h.hit.amount and BreakUpLargeNumbers(h.hit.amount) or ""
             panel:Hit({ icon = h.icon, name = h.name, note = hitNote(fight, i), part = h.part, spellId = h.hit.spellId,
-                amount = amount, tipLine = h.hit.before and ("%s damage, %s before death"):format(amount, seconds(h.hit.before)) })
+                amount = amount, tipLine = h.hit.before and ("%s damage, %s before death"):format(amount, UI.Seconds(h.hit.before)) })
         end
     elseif d.cause ~= "unknown" then
         killingBlow(panel, d, why)
@@ -202,10 +197,11 @@ local function deathDetails(panel, sel)
         for _, p in ipairs(ns.Deaths(Shell.Filter())) do listed = listed or p == d end
         if not listed then return false end
     end
-    panel:Title(ns.DeathTitle(d), UI.CauseColor(d.cause))
+    panel:Title(ns.DeathTitle(d), UI.KillerColor(d.cause, d.killerClassFile))
     local who = levelLine(d, theirs and UI.CharName(d.name) or "you")
     if who then panel:Line(who, "white") end
     panel:Line(whereLine(d))
+    if H.PlayerOf(d) then Shell.KillListControls(panel, d.killer, d.killerClassFile, UI.KillerColor(d.cause, d.killerClassFile)) end
     if d.joke then panel:Quip(d.joke) end
     fightPart(panel, d, theirs and "their" or "your", theirs and "Sent without its last hits." or "Older deaths saved only the killing blow.")
     panel:Space(12)
@@ -214,7 +210,7 @@ local function deathDetails(panel, sel)
     if d.ran and d.ran > 0 then panel:Line(UI.TipPair("Ran back", UI.RunText(d.ran, d.runSecs))) end
     if d.repair then panel:Line(UI.TipPair("Repair bill", d.repair > 0 and UI.Money(d.repair) or "none")) end
     local name = ns.DeathTitle(d)
-    local focus = (d.cause == "mob" and d.npc and { npc = d.npc }) or (d.cause == "player" and not d.pet and d.killer and { player = d.killer })
+    local focus = (d.cause == "mob" and d.npc and { npc = d.npc }) or (H.PlayerOf(d) and { player = d.killer })
     if focus and not sel.of then
         focus.text, focus.mine = "deaths to " .. name, sel.mine
         Shell.KillerButton(panel, name, focus.player ~= nil, focus)

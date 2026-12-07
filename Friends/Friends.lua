@@ -80,9 +80,8 @@ function F.DeathNumber(d)
 end
 
 local function lastDeath(d, total)
-    local spell = (d.cause == "mob" or d.cause == "player") and (d.spell or "Melee") or nil
     return { killer = ns.DeathTitle(d), npc = d.npc, zone = d.zone, time = d.time, char = d.name,
-        level = d.level, number = total, spell = spell, cause = d.cause, fight = fightOf(d), joke = d.joke }
+        level = d.level, number = total, spell = ns.KillSpell(d), cause = d.cause, fight = fightOf(d), joke = d.joke }
 end
 
 -- Older versions send no cause: a mob always has an npc id, a player never does, and only those two have a spell.

@@ -24,10 +24,7 @@ local function charName(key)
     return c and UI.CharName(c.name) or key
 end
 
-local function mobName(npc)
-    local d = ns.Deaths({ npc = npc }, 1)[1]
-    return ns.db.npcNames[npc] or (d and d.killer) or "?"
-end
+local function mobName(npc) return ns.NpcName(npc) or "?" end
 
 local function cellsOf(def)
     local out = {}

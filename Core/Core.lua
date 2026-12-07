@@ -100,6 +100,10 @@ function ns.StreamCount() return #ns.Deaths({ stream = true }) end
 
 function ns.Streaming() return ns.db.settings.streamerbot end
 
+function ns.Sound(setting, kit)
+    if ns.db.settings[setting] then PlaySound(kit) end
+end
+
 function ns.Counting()
     if ns.Streaming() then return { stream = true } end
     return { char = charKey }
@@ -131,6 +135,31 @@ function ns.DeathTitle(d, withSpell)
     local title = TITLES[d.cause] or d.killer or (d.cause == "self" and d.name) or "Something"
     if withSpell and d.spell and not TITLES[d.cause] then title = title .. "'s " .. d.spell end
     return title
+end
+
+function ns.NpcName(npc)
+    local d = ns.Deaths({ npc = npc }, 1)[1]
+    return ns.db.npcNames[npc] or (d and d.killer)
+end
+
+function ns.KillSpell(d, cause)
+    cause = cause or d.cause
+    return (cause == "mob" or cause == "player") and (d.spell or "Melee") or nil
+end
+
+function ns.DeathDetail(d, cause)
+    cause = cause or d.cause
+    local where = ("in %s, at level %d"):format(d.zone or "?", d.level or 0)
+    local spell = ns.KillSpell(d, cause)
+    if spell then
+        local how = spell .. " " .. where
+        return d.killerClass and (d.killerClass .. ", " .. how) or how
+    elseif cause == "self" then
+        return ("Own %s %s"):format(d.spell or "spell", where)
+    elseif cause == "fall" and d.amount then
+        return ("Fell for %d damage %s"):format(d.amount, where)
+    end
+    return ns.UI.Capital(where)
 end
 
 -- Older deaths without d.instance are told by their English zone name.

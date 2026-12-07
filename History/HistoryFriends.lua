@@ -111,17 +111,7 @@ local function clicks(row)
         end
         if item.row then Shell.Pick({ friend = item.row.id }, "records") end
     end)
-    UI.RightClickMenu(row, function(root)
-        local id = row.item.row.id
-        local name = F.Name(id)
-        root:CreateButton(("Stop sharing with %s"):format(name), function()
-            UI.Ask(("Stop sharing death counts with %s?"):format(name), "You leave each other's lists. You can ask again later.",
-                function() A.StopSharing(id) end)
-        end)
-    end, function(self)
-        local id = self.item.row and self.item.row.id
-        return id ~= nil and not F.IsGuildOnly(id)
-    end)
+    Shell.StopSharingMenu(row, function(self) return self.item.row and self.item.row.id end)
 end
 
 -- The list reuses a Button row for any kind of the same frame type, so each fill sets every part.
@@ -203,8 +193,7 @@ local function playerTip(row, item)
     end
     local help = "Show your records."
     if not r.you then
-        help = ("Show %s's records."):format(F.Name(r.id))
-        if not F.IsGuildOnly(r.id) then help = help .. "\nRight-click to stop sharing." end
+        help = Shell.StopSharingHint(("Show %s's records."):format(F.Name(r.id)), r.id)
     end
     UI.Tooltip(row, r.you and "You" or F.Name(r.id), nil, lines, help)
 end

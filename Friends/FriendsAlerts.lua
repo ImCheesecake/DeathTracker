@@ -74,8 +74,8 @@ local function respectsFor(targets)
     b:Enable()
     local names = {}
     for _, t in ipairs(targets) do names[#names + 1] = F.Name(t.id) end
-    b.tipText = (#names == 1 and "%s gets a small popup saying you did." or "%s get a small popup saying you did.")
-        :format(table.concat(names, " and ")) .. " Nothing is said in chat."
+    b.tipText = ("%s %s a small popup saying you did."):format(UI.AndList(names), UI.Plural(#names, "gets", "get"))
+        .. " Nothing is said in chat."
 end
 
 local function arrange(card, gold, icon)
@@ -147,13 +147,13 @@ function FA.Small(line1, line2, targets, gold, icon, quip)
     if gold and icon then parts.win.Play() end
 end
 
-function FA.ClassName(id) return UI.Colored(F.Name(id), UI.ClassColor(F.Known(id).class) or UI.COLOR.text) end
+function FA.ClassName(id) return UI.PlayerName(F.Name(id), F.Known(id).class, true) end
 
 local function trophyIcon(id) return ns.Trophies.Icon(ns.Trophies.Get(id)) end
 
 local function win(line1, line2, icon)
     FA.Small(line1, line2, nil, true, icon)
-    FA.Sound(FA.WIN_SOUND)
+    ns.Sound("friendSound", FA.WIN_SOUND)
 end
 
 function FA.YouAvenged(names, line2) win(UI.Muted("You avenged ") .. names, line2, trophyIcon("avenger")) end
@@ -163,12 +163,11 @@ function FA.Revenge(killer, line2) win(UI.Colored("Revenge on ", UI.COLOR.trophy
 ---@param number number? which death, as friends were sent it; counted when left out
 function FA.PaidRespects(name, d, number)
     number = number or F.DeathNumber(d)
-    local spell = (d.cause == "mob" or d.cause == "player") and (d.spell or "Melee") or nil
-    local rest = UI.Join(spell, d.zone)
+    local rest = UI.Join(ns.KillSpell(d), d.zone)
     FA.Small(name .. UI.Muted(" paid respects"),
         UI.Muted(("Your death #%d to "):format(number)) .. UI.KillerName(ns.DeathTitle(d), d.cause)
             .. (rest ~= "" and UI.Muted(", " .. rest) or ""), nil, nil, FA.RESPECTS_ICON)
-    FA.Sound(FA.RESPECTS_SOUND)
+    ns.Sound("friendSound", FA.RESPECTS_SOUND)
 end
 
 ---@param targets table?
@@ -191,16 +190,8 @@ local function deathLine(id, l)
     return ("%s died to %s in %s, death #%d."):format(F.Name(id), l.killer, l.zone or "?", l.number or 0)
 end
 
-function FA.Sound(kit)
-    if ns.db.settings.friendSound then PlaySound(kit) end
-end
-function FA.FriendSound() FA.Sound(FA.SOUND) end
+function FA.FriendSound() ns.Sound("friendSound", FA.SOUND) end
 local friendSound = FA.FriendSound
-
-local function cardDetail(l)
-    local where = ("in %s, at level %d"):format(l.zone or "?", l.level or 0)
-    return l.spell and (l.spell .. " " .. where) or UI.Capital(where)
-end
 
 local function friendDied(id, l)
     local setting = ns.db.settings.friendDeath
@@ -228,7 +219,7 @@ local function friendDied(id, l)
     local rare = l.number and l.number % FA.MILESTONE == 0
     if setting == "card" or rare then
         return FA.Card(("%s, death #%d, killed by"):format(F.Name(id), l.number or 0),
-            UI.CauseColor(F.Cause(l)), l.killer, cardDetail(l), targets, rare, l.joke)
+            UI.CauseColor(F.Cause(l)), l.killer, ns.DeathDetail(l, F.Cause(l)), targets, rare, l.joke)
     end
     FA.Small(F.Name(id) .. UI.Muted(" died to ") .. UI.KillerName(l.killer, F.Cause(l)),
         UI.Join(UI.CharName(l.char), l.spell, l.zone, l.number and "death #" .. l.number), targets, nil, FA.DEATH_ICON, l.joke)
@@ -253,8 +244,7 @@ local function awayLine()
     for i, p in ipairs(parts2) do
         words[i] = ("%s %s"):format(p.name, i == 1 and "died " .. UI.Times(p.n) or UI.Times(p.n))
     end
-    local text = #words == 1 and words[1] or table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
-    UI.Say(("While you were away, %s."):format(text))
+    UI.Say(("While you were away, %s."):format(UI.AndList(words)))
 end
 
 local function caughtUp(id, n)

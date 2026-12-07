@@ -36,13 +36,13 @@ local function send(counts, line)
 end
 
 function ns.SendDeath(d)
-    if not ns.db.settings.streamerbot then return end
+    if not ns.Streaming() then return end
     local counts = ns.Counts()
     send(counts, ns.DeathLine(d, counts, ns.db.settings.chatDelay))
 end
 
 function ns.SendStatus(who)
-    if not ns.db.settings.streamerbot then return end
+    if not ns.Streaming() then return end
     local counts = ns.Counts()
     send(counts, ns.StatusLine(who, counts))
 end

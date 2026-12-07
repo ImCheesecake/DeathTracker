@@ -145,7 +145,7 @@ function A.FillMenu(root, looking)
             for _, id in ipairs(choices[group]) do
                 local k = F.Known(id)
                 local name = k.tag and UI.FriendName(k.tag, UI.CharName(k.char) or "")
-                    or UI.Colored(UI.CharName(k.char) or who(id), UI.ClassColor(k.class) or UI.COLOR.text)
+                    or UI.PlayerName(UI.CharName(k.char) or who(id), k.class, true)
                 root:CreateButton(name, function() A.Ask(id) end)
             end
         end

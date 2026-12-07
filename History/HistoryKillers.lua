@@ -2,16 +2,10 @@ local _, ns = ...
 local UI = ns.UI
 local Shell = ns.HistoryShell
 local H = ns.History
-local KL = ns.KillList
 
 local SWORDS = "Interface\\Icons\\Ability_DualWield"
 
 local parts
-
-local function spellsLine(spells)
-    if #spells < 2 then return spells[1] end
-    return table.concat(spells, ", ", 1, #spells - 1) .. " and " .. spells[#spells]
-end
 
 local function killerMatch(k, player)
     return function(sel)
@@ -35,10 +29,7 @@ local function killerPicked(item)
     return sel ~= nil and killerMatch(item.killer, item.player)(sel)
 end
 
-local function nameColor(item)
-    if not item.player then return UI.CauseColor("mob") end
-    return UI.ClassColor(item.killer.classFile) or UI.CauseColor("player")
-end
+local function nameColor(item) return UI.KillerColor(item.player and "player" or "mob", item.killer.classFile) end
 
 local function fillKiller(row, item)
     local k = item.killer
@@ -47,11 +38,11 @@ local function fillKiller(row, item)
     row.right:SetText(UI.Count(k.kills, "kill", "kills"))
     local bits = {}
     if item.player and k.class then bits[#bits + 1] = k.race and (k.race .. " " .. k.class) or k.class end
-    bits[#bits + 1] = spellsLine(k.spells)
+    bits[#bits + 1] = UI.AndList(k.spells)
     bits[#bits + 1] = k.place
     row.line2:SetText(table.concat(bits, ", "))
     row.right2:SetText("last " .. UI.At(k.last, true))
-    row.tint = killerPicked(item) and UI.COLOR.selected or item.player and KL.Get(k.name) and UI.COLOR.listed or nil
+    row.tint = killerPicked(item) and UI.COLOR.selected or item.player and Shell.KillListTint(k.name) or nil
 end
 
 local function killerTip(row, item)
@@ -64,51 +55,18 @@ local function killerTip(row, item)
         lines[#lines + 1] = UI.TipPair("Kills on", table.concat(on, ", "))
     end
     if k.zone then lines[#lines + 1] = UI.TipPair("Most kills in", k.zone) end
-    if item.player then
-        local lists = KL.Lists(k.name)
-        local e = lists.mine or lists.friends[1] and lists.friends[1].entry
-        if lists.mine then
-            lines[#lines + 1] = UI.TipPair("On your kill list", "added " .. UI.Date(lists.mine.added))
-        elseif e then
-            lines[#lines + 1] = UI.Muted("On ") .. ns.FriendsAlerts.ClassName(lists.friends[1].id) .. UI.Muted("'s kill list")
-        end
-        if e and e.note ~= "" then lines[#lines + 1] = ('"%s"'):format(e.note) end
-    end
+    if item.player then Shell.KillListLines(lines, k.name) end
     UI.Tooltip(row, k.name, nameColor(item), lines,
         killerPicked(item) and "Click to close the details." or ("Click to show how %s kills %s."):format(k.name, Shell.Whom()))
 end
 
 local KILLS_SHOWN = 6
 
-local focusNote
-
-local function listControls(panel, k, color)
-    local name, entry = UI.Colored(k.name, color), KL.Get(k.name)
-    if not entry then
-        panel:Button("Add to kill list", function()
-            KL.Add(k.name, k.classFile)
-            focusNote = true
-            Shell.Refresh()
-        end, "Add to kill list", ("Warns you and your friends whenever %s is near, even after one kill. You can add a note.")
-            :format(name))
-        return
-    end
-    panel:Button("Take off kill list", function()
-        KL.Remove(k.name)
-        Shell.Refresh()
-    end, "Take off kill list", ("Stops the warnings about %s and deletes your note. Two kills in 7 days still warn you.")
-        :format(name))
-    panel:Space(8)
-    panel:Note("Your note, shown in the warning", entry.note, "Why they're on your list", KL.NOTE,
-        function(note) KL.SetNote(k.name, note) end, focusNote)
-    focusNote = nil
-end
-
 local function fastest(deaths)
     local best
     for _, d in ipairs(deaths) do
-        local fight = H.Fight(d)
-        if fight and #fight.hits > 1 and fight.deadIn and (not best or fight.deadIn < best) then best = fight.deadIn end
+        local deadIn = H.DeadIn(H.Fight(d))
+        if deadIn and (not best or deadIn < best) then best = deadIn end
     end
     return best
 end
@@ -134,10 +92,10 @@ local function killerDetails(panel, sel)
     if not item.player and k.npc then panel:Model(k.npc) end
     panel:Title(k.name, nameColor(item))
     panel:Line(UI.Join(Shell.KillerLine(k.deaths[1]), k.zone), "white")
-    if item.player then listControls(panel, k, nameColor(item)) end
+    if item.player then Shell.KillListControls(panel, k.name, k.classFile, nameColor(item)) end
     local stats = { { "Kills", k.kills } }
     local quick = fastest(k.deaths)
-    if quick then stats[#stats + 1] = { k.kills > 1 and "Fastest" or "Dead in", ("%.1f s"):format(quick) } end
+    if quick then stats[#stats + 1] = { k.kills > 1 and "Fastest" or "Dead in", UI.Seconds(quick) } end
     stats[#stats + 1] = { "Last", UI.Capital(UI.Date(k.last)) }
     panel:Stats(stats)
     panel:Label(("How %s %s"):format(item.player and "they hit" or "it hits", whom))

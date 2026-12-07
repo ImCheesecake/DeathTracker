@@ -94,7 +94,7 @@ local function battleItems(r)
     if r.hardestHit then items[#items + 1] = deathRecord("hardestHit", r.hardestHit, true) end
     local p = r.topPlayer
     if p then
-        local name = p.class and UI.Colored(p.name, UI.ClassColor(p.class)) or UI.KillerName(p.name, "player")
+        local name = UI.PlayerName(p.name, p.class)
         items[#items + 1] = { kind = "record", title = ("Killed %s most"):format(Shell.Whom()), value = name .. " " .. p.kills,
             lines = { ("%s of %s battleground deaths."):format(p.kills, Shell.Whose()) },
             help = ("Show every battleground death to %s."):format(p.name),

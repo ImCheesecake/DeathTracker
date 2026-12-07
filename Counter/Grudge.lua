@@ -39,15 +39,11 @@ function G.Victims(name)
     return v
 end
 
-local function painted(name, class)
-    local color = UI.ClassColor(class)
-    name = UI.CharName(name)
-    return color and UI.Colored(name, color) or name
-end
+local function painted(name, class, friendly) return UI.PlayerName(UI.CharName(name), class, friendly) end
 
 local function friendName(f)
     local c = f.id and F.Char(F.Record(f.id), f.deaths[1].name)
-    return painted(f.deaths[1].name, f.class or (c and c.class))
+    return painted(f.deaths[1].name, f.class or (c and c.class), true)
 end
 local function ownClass(d) return (ns.db.characters[d.char] or {}).class end
 G.Painted = painted
@@ -57,7 +53,7 @@ G.FriendName = friendName
 
 local function oneAlt(alts)
     for _, d in ipairs(alts) do if d.name ~= alts[1].name then return nil end end
-    return painted(alts[1].name, ownClass(alts[1]))
+    return painted(alts[1].name, ownClass(alts[1]), true)
 end
 
 function G.Rows(v, named)
@@ -144,7 +140,7 @@ function G.ChatLine(name, v)
     end
     for _, alt in ipairs(order) do
         local a = alts[alt]
-        parts[#parts + 1] = painted(alt, ownClass(a.d)) .. " " .. UI.Times(a.n) .. (#parts == 0 and last(a.d, a.n) or "")
+        parts[#parts + 1] = painted(alt, ownClass(a.d), true) .. " " .. UI.Times(a.n) .. (#parts == 0 and last(a.d, a.n) or "")
     end
     local friends = {}
     for _, f in ipairs(v.friends) do
@@ -217,7 +213,7 @@ local function seen(unit)
     if not first or issecretvalue(first) or issecretvalue(surname) then return end
     local _, classFile = UnitClass(unit)
     local name, guid = NameUtil.GetFullNameWithoutRealm(first, surname), UnitGUID(unit)
-    classFile = not issecretvalue(classFile) and classFile or nil
+    classFile = ns.Readable(classFile)
     if guid and not issecretvalue(guid) then names[guid] = { name = name, class = classFile } end
     if ns.db.settings.grudge then G.Check(name, classFile) end
 end
@@ -237,8 +233,8 @@ L.On("K", function(id, p)
     if not name or name == "" then return end
     local mine = #ns.Deaths({ player = name, since = G.Since(name), noBattle = true })
     local k = F.Known(id)
-    UI.Say(G.FriendLine(painted(name, p[7] ~= "" and p[7] or nil), painted(k.char or F.Name(id), k.class),
-        zone ~= "" and zone or "?", painted(victim ~= "" and victim or "?", p[8] ~= "" and p[8] or nil), n, mine))
+    UI.Say(G.FriendLine(painted(name, p[7] ~= "" and p[7] or nil), painted(k.char or F.Name(id), k.class, true),
+        zone ~= "" and zone or "?", painted(victim ~= "" and victim or "?", p[8] ~= "" and p[8] or nil, true), n, mine))
 end)
 
 function G.Preview()

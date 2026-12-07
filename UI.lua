@@ -237,6 +237,7 @@ function durations:GetMinInterval(seconds)
     return unit.Seconds
 end
 function UI.Duration(seconds) return durations:Format(seconds) end
+function UI.Seconds(s) return ("%.1f s"):format(s) end
 
 -- A ghost runs 7 yards a second plus the Ghost aura's 25%.
 UI.GHOST_SPEED = 8.75
@@ -246,7 +247,7 @@ function UI.RunText(yards, seconds)
 end
 
 function UI.AndList(words)
-    if #words == 1 then return words[1] end
+    if #words < 2 then return words[1] end
     return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
 end
 
@@ -306,10 +307,16 @@ function UI.ClassColor(classFile)
     return c and { c.r, c.g, c.b, 1 }
 end
 
+function UI.PlayerColor(classFile, friendly)
+    return UI.ClassColor(classFile) or (friendly and UI.FriendColor("character") or UI.CauseColor("player"))
+end
+function UI.KillerColor(cause, classFile) return cause == "player" and UI.PlayerColor(classFile) or UI.CauseColor(cause) end
+
 function UI.Colored(text, color) return CreateColor(unpack(color)):WrapTextInColorCode(text) end
 
 function UI.Muted(text) return UI.Colored(text, UI.COLOR.muted) end
-function UI.KillerName(text, cause) return UI.Colored(text, UI.CauseColor(cause)) end
+function UI.KillerName(text, cause, classFile) return UI.Colored(text, UI.KillerColor(cause, classFile)) end
+function UI.PlayerName(name, classFile, friendly) return UI.Colored(name, UI.PlayerColor(classFile, friendly)) end
 function UI.MobName(text) return UI.KillerName(text, "mob") end
 
 local FRIENDS = { bnet = { "FRIENDS_BNET_NAME_COLOR", "82c5ff" }, character = { "FRIENDS_WOW_NAME_COLOR", "fde05c" },
@@ -341,7 +348,7 @@ function UI.CharacterLine(name, class, level, where)
     local parts = {}
     if name then parts[1] = UI.Colored(UI.CharName(name), UI.FriendColor("character")) end
     if level then parts[#parts + 1] = UI.Colored("Lvl " .. level, UI.COLOR.white) end
-    if class then parts[#parts + 1] = UI.Colored(UI.ClassName(class), UI.ClassColor(class) or UI.COLOR.text) end
+    if class then parts[#parts + 1] = UI.Colored(UI.ClassName(class), UI.PlayerColor(class, true)) end
     local line = table.concat(parts, " ")
     if where and where ~= "" then line = line .. "  " .. UI.Colored(where, UI.FriendColor("offline")) end
     return line
