@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.12.0 (2026-12-08)
+
+The kill list now warns on its own, apart from the grudge warning.
+
+### Changed
+
+- **Kill list:** The warning says whose list they're on and since when ("On your kill list since 23 Nov"), then the note. It warns until they're taken off. How often they killed shows only when the grudge warning would go off too.
+- **Kill list:** Your list counts your deaths to that player for good, a friend's list counts theirs. Other deaths count for the last 7 days, as in the grudge warning. **Revenge** follows the same rule.
+- **History window:** A friend's history no longer has **Add to kill list**. Only the player who was killed can add their killer.
+
 ## 1.11.0 (2026-12-07)
 
 The kill list is now on the Deaths page too.

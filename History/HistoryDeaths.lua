@@ -189,7 +189,7 @@ end
 
 local function deathDetails(panel, sel)
     if sel.kind ~= "death" then return false end
-    local d, theirs = sel.death, sel.of or not sel.mine and Shell.Friend()
+    local d, theirs = sel.death, Shell.Theirs(sel)
     if sel.of and not sel.logged then
         d = ns.Friends.Find(sel.of, d)
     elseif not sel.of and not sel.mine then
@@ -201,7 +201,7 @@ local function deathDetails(panel, sel)
     local who = levelLine(d, theirs and UI.CharName(d.name) or "you")
     if who then panel:Line(who, "white") end
     panel:Line(whereLine(d))
-    if H.PlayerOf(d) then Shell.KillListControls(panel, d.killer, d.killerClassFile, UI.KillerColor(d.cause, d.killerClassFile)) end
+    if not theirs and H.PlayerOf(d) then Shell.KillListControls(panel, d.killer, d.killerClassFile, UI.KillerColor(d.cause, d.killerClassFile)) end
     if d.joke then panel:Quip(d.joke) end
     fightPart(panel, d, theirs and "their" or "your", theirs and "Sent without its last hits." or "Older deaths saved only the killing blow.")
     panel:Space(12)

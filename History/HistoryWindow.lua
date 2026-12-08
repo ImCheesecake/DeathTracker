@@ -127,6 +127,7 @@ function Shell.YourKey(name)
 end
 
 function Shell.Friend() return state.friend, state.friendChar end
+function Shell.Theirs(sel) return sel.of or not sel.mine and state.friend end
 
 function Shell.FriendName() return state.friendChar or ns.Friends.Name(state.friend) end
 
@@ -680,7 +681,7 @@ function Shell.ShowDetails(sel, same)
 end
 
 function Shell.DeathPick(panel, d, whose)
-    local of = whose and whose.of or not whose and state.friend
+    local of = Shell.Theirs(whose or {})
     local c = of and ns.Friends.Char(ns.Friends.Record(of), d.name) or ns.db.characters[d.char]
     local who = UI.CharName(d.name) .. (d.level and " " .. UI.Colored(d.level, UI.COLOR.faint) or "")
     panel:Pick(who, UI.PlayerColor(c and c.class, true), UI.At(d.time, true),

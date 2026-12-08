@@ -14,28 +14,40 @@ G.LOOK_AGAIN = 60    -- seconds before a player who killed no one is looked up a
 local warned, looked, names = {}, {}, {}
 local frame
 
--- A player on a kill list counts every kill since the first; the rest only the last G.DAYS days.
-function G.Since(name, lists)
-    if (lists or KL.Lists(name)).any then return nil end
-    return time() - G.DAYS * 86400
+local function week() return time() - G.DAYS * 86400 end
+
+function G.Since(name) return not KL.Get(name) and week() or nil end
+
+local function listedBy(lists, id)
+    for _, f in ipairs(lists.friends) do
+        if f.id == id then return true end
+    end
+end
+
+local function recent(list, since)
+    local n = 0
+    for _, d in ipairs(list) do
+        if d.time >= since then n = n + 1 end
+    end
+    return n
 end
 
 function G.Victims(name)
-    local lists = KL.Lists(name)
-    local since, me = G.Since(name, lists), ns.CharacterKey()
+    local lists, me, weekAgo = KL.Lists(name), ns.CharacterKey(), week()
     local v = { you = {}, alts = {}, friends = {} }
-    for _, d in ipairs(ns.Deaths({ player = name, since = since, noBattle = true })) do
+    for _, d in ipairs(ns.Deaths({ player = name, since = G.Since(name), noBattle = true })) do
         table.insert(d.char == me and v.you or v.alts, d)
     end
     for _, rec in ipairs(F.Players()) do
-        local list = ns.Deaths({ of = rec.id, player = name, since = since, noBattle = true })
+        local list = ns.Deaths({ of = rec.id, player = name, since = not listedBy(lists, rec.id) and weekAgo or nil,
+            noBattle = true })
         if #list > 0 then v.friends[#v.friends + 1] = { id = rec.id, deaths = list } end
     end
     table.sort(v.friends, function(a, b) return a.deaths[1].time > b.deaths[1].time end)
-    local total = #v.you + #v.alts
-    for _, f in ipairs(v.friends) do total = total + #f.deaths end
-    v.lists, v.killed = lists, total > 0
-    v.any = total >= G.DEATHS or lists.any
+    local total, last7 = #v.you + #v.alts, recent(v.you, weekAgo) + recent(v.alts, weekAgo)
+    for _, f in ipairs(v.friends) do total, last7 = total + #f.deaths, last7 + recent(f.deaths, weekAgo) end
+    v.lists, v.killed, v.grudge = lists, total > 0, last7 >= G.DEATHS
+    v.any = v.grudge or lists.any
     return v
 end
 
@@ -77,43 +89,38 @@ local function last(d, n)
     return (n == 1 and ", %s in %s" or ", last time %s in %s"):format(UI.Date(d.time), d.zone or "?")
 end
 
-local function newest(v)
-    local d = v.you[1]
-    for _, x in ipairs({ v.alts[1] or false, v.friends[1] and v.friends[1].deaths[1] or false }) do
-        if x and (not d or x.time > d.time) then d = x end
-    end
-    return d
-end
-
 local function quoted(note) return UI.Colored(('"%s"'):format(note), UI.COLOR.white) end
 local function listOwner(f) return f.who or FA.ClassName(f.id) end
 
+local function since(e) return e.added and e.added > 0 and " since " .. UI.Date(e.added) or "" end
+
+local function grudgeRows(v)
+    local rows = G.Rows(v)
+    if #rows > 0 then rows[#rows] = rows[#rows] .. "." end
+    return rows
+end
+
 function G.ListRows(v)
-    local l, rows = v.lists, {}
-    local mine = l.mine
-    local note = mine and mine.note or l.friends[1].entry.note
-    if note ~= "" then rows[1] = quoted(note) end
-    if mine then
-        if note == "" then rows[1] = "On your kill list" end
-        local kills, n = G.Rows(v), #v.you + #v.alts
-        for _, f in ipairs(v.friends) do n = n + #f.deaths end
-        if #kills > 0 then kills[#kills] = kills[#kills] .. last(newest(v), n) .. "." end
-        for _, r in ipairs(kills) do rows[#rows + 1] = r end
-        return rows
+    local l = v.lists
+    local e = l.mine or l.friends[1].entry
+    local more = l.mine and 0 or #l.friends - 1
+    local rows = { ("On %s kill list"):format(l.mine and "your" or listOwner(l.friends[1]) .. "'s")
+        .. (more > 0 and (" and %d more %s"):format(more, UI.Plural(more, "friend's", "friends'")) or since(e)) }
+    if e.note ~= "" then rows[2] = quoted(e.note) end
+    if v.grudge then
+        for _, r in ipairs(grudgeRows(v)) do rows[#rows + 1] = r end
     end
-    local more = #l.friends - 1
-    rows[#rows + 1] = "On " .. listOwner(l.friends[1]) .. "'s kill list"
-        .. (more > 0 and (" and %d more %s"):format(more, UI.Plural(more, "friend's", "friends'")) or "")
     return rows
 end
 
 local function listPart(lists)
     local who = {}
-    if lists.mine then who[1] = { mine = true, note = lists.mine.note } end
-    for _, f in ipairs(lists.friends) do who[#who + 1] = { name = listOwner(f), note = f.entry.note } end
-    local function noted(e) return e.note ~= "" and (': "%s"'):format(e.note) or "" end
+    if lists.mine then who[1] = { mine = true, entry = lists.mine } end
+    for _, f in ipairs(lists.friends) do who[#who + 1] = { name = listOwner(f), entry = f.entry } end
+    local function noted(e) return e.entry.note ~= "" and (': "%s"'):format(e.entry.note) or "" end
     if #who == 1 then
-        return ("on %s kill list%s"):format(who[1].mine and "your" or who[1].name .. "'s", noted(who[1]))
+        return ("on %s kill list%s%s"):format(who[1].mine and "your" or who[1].name .. "'s", since(who[1].entry),
+            noted(who[1]))
     end
     local each = {}
     for i, e in ipairs(who) do each[i] = (e.mine and "you" or e.name) .. noted(e) end
@@ -155,7 +162,9 @@ function G.ChatLine(name, v)
         parts[#parts + 1] = UI.AndList(friends)
     end
     local killed = #parts > 0 and (" They killed %s."):format(andList(parts)) or ""
-    if v.lists and v.lists.any then return ("%s is near, %s.%s"):format(name, listPart(v.lists), killed) end
+    if v.lists and v.lists.any then
+        return ("%s is near, %s.%s"):format(name, listPart(v.lists), v.grudge and killed or "")
+    end
     return ("%s is near.%s"):format(name, killed)
 end
 
@@ -164,8 +173,7 @@ function G.Show(name, v, classFile)
     if ns.InBattle() then return UI.Say(G.ChatLine(shown, v)) end
     frame = frame or UI.RaidWarning(G.POP)
     local listed = v.lists and v.lists.any
-    local rows = listed and G.ListRows(v) or G.Rows(v)
-    if not listed then rows[#rows] = rows[#rows] .. "." end
+    local rows = listed and G.ListRows(v) or grudgeRows(v)
     frame:Warn(shown .. " is near.\n" .. table.concat(rows, "\n"), G.SHOWN)
     PlaySound(G.HORN[UnitFactionGroup("player")] or G.HORN.Alliance)
     UI.Say(G.ChatLine(shown, v))

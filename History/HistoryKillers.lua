@@ -92,7 +92,7 @@ local function killerDetails(panel, sel)
     if not item.player and k.npc then panel:Model(k.npc) end
     panel:Title(k.name, nameColor(item))
     panel:Line(UI.Join(Shell.KillerLine(k.deaths[1]), k.zone), "white")
-    if item.player then Shell.KillListControls(panel, k.name, k.classFile, nameColor(item)) end
+    if item.player and not Shell.Theirs(sel) then Shell.KillListControls(panel, k.name, k.classFile, nameColor(item)) end
     local stats = { { "Kills", k.kills } }
     local quick = fastest(k.deaths)
     if quick then stats[#stats + 1] = { k.kills > 1 and "Fastest" or "Dead in", UI.Seconds(quick) } end
