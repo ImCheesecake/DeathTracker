@@ -45,6 +45,16 @@ function ns.RecapHits(events)
     return hits
 end
 
+-- The recap shows these hits with no caster, though only your own spell deals them: Shadow Word: Death's backlash.
+local SELF_HARM = { [1309598] = true }
+
+-- Deaths saved, or sent by a friend, before their spell was in SELF_HARM.
+function ns.SelfHarm(d)
+    local hit = d.hits and d.hits[1]
+    if d.cause == "unknown" and hit and SELF_HARM[hit.spellId] then d.cause = "self" end
+    return d
+end
+
 function ns.Classify(e, myGUID)
     if not e then return { cause = "unknown" } end
     local event = open(e.event)
@@ -58,7 +68,9 @@ function ns.Classify(e, myGUID)
     local c = { killer = open(e.sourceName), spell = open(e.spellName), melee = event == "SWING_DAMAGE" or nil,
         ranged = event == "RANGE_DAMAGE" or nil, amount = open(e.amount), overkill = open(e.overkill),
         school = open(e.school), crit = open(e.critical) or nil }
-    if open(e.hideCaster) or not (guid or flags) or (flags and has(flags, FLAG.None) and not guid) then
+    if SELF_HARM[open(e.spellId)] then
+        c.cause, c.killer = "self", nil
+    elseif open(e.hideCaster) or not (guid or flags) or (flags and has(flags, FLAG.None) and not guid) then
         c.cause, c.killer = "unknown", nil
     elseif guid and guid == myGUID then
         c.cause = "self"

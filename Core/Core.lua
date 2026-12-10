@@ -228,7 +228,7 @@ local function learnTarget()
     end
 end
 
-local VERSION = 6
+local VERSION = 7
 local function upgrade(db)
     db.version = db.version or 0
     if db.version < 1 then
@@ -266,6 +266,9 @@ local function upgrade(db)
         if f and (f.avenged or 0) > 0 and f.lastAvenged then
             table.insert(db.trophyFacts, { kind = "avenger", time = f.lastAvenged.time })
         end
+    end
+    if db.version < 7 then
+        for _, d in ipairs(db.deaths) do ns.SelfHarm(d) end
     end
     db.version = VERSION
 end
@@ -455,11 +458,15 @@ local function record(at, e, events)
 end
 
 -- The Death Recap can come late, or still hold the previous death.
-local RECAP_WAIT, RECAP_RETRY = 0.3, 0.7
+local RECAP_WAIT, RECAP_RETRY, RECAP_TRIES = 0.3, 0.7, 4
 -- The killing blow's timestamp is Unix time, within a second of PLAYER_DEAD.
 local RECAP_AGE = 5
 -- Spirit of Redemption's angel counts as alive for 15 s, and its end fires PLAYER_DEAD again with no new hit.
+-- Sometimes only its end fires, so the killing blow can be that old. When its start fires, the recap can
+-- still lack the blow, so it is awaited through the whole angel.
 local SAME_DEATH = 20
+local ANGEL_TRIES = math.ceil(SAME_DEATH / RECAP_RETRY)
+local SPIRIT_OF_REDEMPTION = 20711
 local function justDied(at)
     local d = ns.db.deaths[#ns.db.deaths]
     return d and d.char == charKey and at - d.time <= SAME_DEATH and d
@@ -470,18 +477,26 @@ local function keepFirstDeath(d)
     notify("dying", d.time)
 end
 
-local function readRecap(at, last)
+local function readRecap(at, try)
     local events = C_DeathRecap.HasRecapEvents() and C_DeathRecap.GetRecapEvents()
     local e = events and events[1]
     local stamp = e and ns.Readable(e["timestamp"])
-    if stamp and stamp < at - RECAP_AGE then e = nil end
+    local spirit = C_SpellBook.IsSpellKnown(SPIRIT_OF_REDEMPTION)
+    if stamp and stamp < at - (spirit and SAME_DEATH or RECAP_AGE) then e = nil end
+    local angel = e and stamp and stamp < at - RECAP_AGE
     if e and recapID(e) ~= ns.db.lastRecap then
+        local first = angel and justDied(at)
+        if first then return keepFirstDeath(first) end
+        if angel then
+            at = math.floor(stamp)
+            notify("dying", at)
+        end
         record(at, e, events)
-    elseif last then
+    elseif try >= (spirit and not justDied(at) and ANGEL_TRIES or RECAP_TRIES) then
         local first = justDied(at)
         if first then keepFirstDeath(first) else record(at, nil) end
     else
-        C_Timer.After(RECAP_RETRY, function() readRecap(at, true) end)
+        C_Timer.After(RECAP_RETRY, function() readRecap(at, try + 1) end)
     end
 end
 
@@ -491,7 +506,7 @@ local function onDead()
     local at = time()
     ready, pending = false, true
     notify("dying", at)
-    C_Timer.After(RECAP_WAIT, function() readRecap(at, false) end)
+    C_Timer.After(RECAP_WAIT, function() readRecap(at, 1) end)
 end
 
 -- Forever has no realms, only rulesets: GetRealmName() gives "" or a layer's name, GetRealmID() 0. A

@@ -929,7 +929,7 @@ function F.DeathFrom(text)
         d.hits = {}
         for i, h in ipairs(split(hits, ";")) do d.hits[i] = fieldsFrom(h, HIT_FIELDS, "@", {}) end
     end
-    return d
+    return ns.SelfHarm(d)
 end
 
 -- A death whose text doesn't change stays the same table, so an open death stays open.
@@ -986,10 +986,10 @@ end
 
 local function asDeath(e)
     local hit, cause = e.hits and e.hits[1], F.Cause(e)
-    return { killer = (cause == "mob" or cause == "player") and e.killer or nil, npc = e.npc, zone = e.zone, time = e.time, char = e.char, name = e.char or "?",
+    return ns.SelfHarm({ killer = (cause == "mob" or cause == "player") and e.killer or nil, npc = e.npc, zone = e.zone, time = e.time, char = e.char, name = e.char or "?",
         level = e.level, number = e.number, spell = e.spell ~= "Melee" and e.spell or nil, cause = cause,
         amount = hit and hit.amount, hits = e.hits, maxHealth = e.maxHealth, killerLevel = e.killerLevel,
-        killerRace = e.killerRace, killerClass = e.killerClass, killerRank = e.killerRank, joke = e.joke }
+        killerRace = e.killerRace, killerClass = e.killerClass, killerRank = e.killerRank, joke = e.joke })
 end
 
 local function recordDeaths(rec)

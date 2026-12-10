@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.12.1 (2026-12-10)
+
+Two fixes for priests.
+
+### Fixed
+
+- **Deaths:** **Spirit of Redemption** keeps the killer. The death is no longer saved as "Something" when the angel fades.
+- **Deaths:** A death to your own **Shadow Word: Death** shows "Own Shadow Word: Death" instead of "Something". Past deaths and friends' deaths are fixed too.
+
 ## 1.12.0 (2026-12-08)
 
 The kill list now warns on its own, apart from the grudge warning.
