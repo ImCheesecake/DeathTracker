@@ -3,7 +3,6 @@ local UI = ns.UI
 local Shell = ns.HistoryShell
 local H = ns.History
 
-local MAP = "Interface\\Icons\\INV_Misc_Map_01"
 local TOP_SPOTS = 3
 
 local parts
@@ -114,7 +113,7 @@ local function refreshZones()
     return parts.view.Show({ placeItems(H.Zones(f)), placeItems(H.Spots(f)) })
 end
 
-Shell.AddPage({ key = "zones", title = "Zones", icon = MAP, tip = "Where you die most.", every = "every zone",
+Shell.AddPage({ key = "zones", title = "Zones", tip = "Where you die most.", every = "every zone",
     empty = { "No deaths yet.", "The zones you die in show here.",
         "No deaths match the filter.", "The red X on Filter shows every zone again." },
     Build = buildZones, Refresh = refreshZones, Details = placeDetails })

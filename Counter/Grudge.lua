@@ -168,13 +168,14 @@ function G.ChatLine(name, v)
     return ("%s is near.%s"):format(name, killed)
 end
 
-function G.Show(name, v, classFile)
+function G.Show(name, v, classFile, madeUp)
     local shown = painted(name, classFile)
     if ns.InBattle() then return UI.Say(G.ChatLine(shown, v)) end
     frame = frame or UI.RaidWarning(G.POP)
     local listed = v.lists and v.lists.any
     local rows = listed and G.ListRows(v) or grudgeRows(v)
-    frame:Warn(shown .. " is near.\n" .. table.concat(rows, "\n"), G.SHOWN)
+    frame:Warn(shown .. " is near.\n" .. table.concat(rows, "\n"), G.SHOWN,
+        not madeUp and { name = name, color = UI.ClassColor(classFile) } or nil)
     PlaySound(G.HORN[UnitFactionGroup("player")] or G.HORN.Alliance)
     UI.Say(G.ChatLine(shown, v))
 end
@@ -247,5 +248,5 @@ end)
 
 function G.Preview()
     local d = { name = "you", time = time() - 86400, zone = "Duskwood" }
-    G.Show("Jugger Stormhammer", { you = { d, d }, alts = {}, friends = {} }, "SHAMAN")
+    G.Show("Jugger Stormhammer", { you = { d, d }, alts = {}, friends = {} }, "SHAMAN", true)
 end

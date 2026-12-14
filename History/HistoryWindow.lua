@@ -742,7 +742,7 @@ local function showPage(p)
     frame:SetTitle(p.title)
     for i, other in ipairs(Shell.pages) do
         frame.pages[other.key].content:SetShown(other == p)
-        frame.sideTabs[i]:SetChecked(other == p)
+        if other == p then PanelTemplates_SetTab(frame, i) end
     end
     refresh()
     for _, other in ipairs(Shell.pages) do if other.Shown then other.Shown(other == p) end end
@@ -778,11 +778,16 @@ local function createWindow()
     frame:SetScale(ns.db.settings.historyScale)
     UI.ResizeGrip(frame, ns.db.settings, "historyScale", 0.6, 1.2)
     buildShell()
-    for _, p in ipairs(Shell.pages) do p.tab = UI.SideTab(frame, p.icon, p.title, p.tip, function() showPage(p) end, p.Note) end
+    for _, p in ipairs(Shell.pages) do p.tab = UI.PageTab(frame, p.title, p.tip, function() showPage(p) end, p.Note) end
     frame.page, frame.state = page, state
     UI.RoundToPixels(frame)
     frame:HookScript("OnShow", function() refresh() end)
-    frame:HookScript("OnHide", function() state.details = nil end)
+    frame:HookScript("OnHide", function()
+        state.details = nil
+        for _, p in ipairs(Shell.pages) do
+            if p.Closed then p.Closed() end
+        end
+    end)
     showPage(Shell.pages[1])
     ns.historyWindow = frame
 end
@@ -822,7 +827,7 @@ SlashCmdList.DEATHTRACKER = function(msg)
     if command == "card" then return ns.PreviewCard(rest) end
     if command == "recap" and ns.RecapDemo then return ns.RecapDemo(rest) end
     if command == "road" and ns.RoadDemo then return ns.RoadDemo() end
-    if command == "grudge" and ns.GrudgeDemo then return ns.GrudgeDemo() end
+    if command == "grudge" and ns.GrudgeDemo then return ns.GrudgeDemo(rest) end
     if command == "deleted" and ns.DeletedDemo then return ns.DeletedDemo() end
     if command == "killlist" and ns.KillListDemo then return ns.KillListDemo() end
     if command == "revenge" and ns.RevengeDemo then return ns.RevengeDemo() end

@@ -2,13 +2,17 @@ local _, ns = ...
 local UI = ns.UI
 
 local W, H, MODEL_W, MODEL_H, SIDE, DROP = 260, 354, 200, 136, 28, 6
+local NAME_LINE, LINES_Y = 24, 248
 local TROLL_GONG, STAY_DOWN, BOSS_DEFEATED, STAMP_AT, JOLT = 4654, 5781, 50111, 1, 3
 local MISSION_FAILED = 43503
 local LEFT_OF_CARD, BELOW_TOP = -334, -280
 local WHY = { new = "YOUR NEW NEMESIS", again = "STILL AT LARGE", bounty = "YOUR NEMESIS", kept = "YOUR NEMESIS",
     escaped = "YOUR OLD NEMESIS" }
 local NEMESIS_KINDS = { new = true, again = true, kept = true }
-local poster, pop, slamFor, showing, modelSize, held
+-- SHOWS counts from the moment the poster starts to fall, not from the card.
+local AFTER_CARD, LANDS, CARD_JOKE = 0.55, 0.33, 2.25
+local SHOWS = { title = 0.25, model = 0.45, name = 0.85, lines = 1.05, cost = 1.3 }
+local poster, pop, slamFor, showing, modelSize, held, buildUp, arriving
 local thisSession = {}
 
 local function kept() return ns.db.settings.posterKept end
@@ -62,13 +66,12 @@ local function build()
     UI.PlaceAcross(p, parts.title, 10, 34)
     UI.Place(p, parts.model, (W - MODEL_W) / 2, 80)
     UI.PlaceAcross(p, parts.name, 10, 218)
-    UI.PlaceAcross(p, parts.lines, SIDE, 248)
+    UI.PlaceAcross(p, parts.lines, SIDE, LINES_Y)
     parts.stamp:SetPoint("CENTER", parts.model)
     parts.close:SetPoint("TOPRIGHT", -4, -4)
     parts.title:SetText("WANTED")
     parts.name:SetWidth(W - 20)
-    parts.name:SetWordWrap(false)
-    UI.Fit(parts.name, 1, 0.65)
+    UI.FitName(parts.name)
     parts.lines:SetSpacing(4)
     p.parts = parts
     local scale = ns.db.settings.posterScale
@@ -77,10 +80,18 @@ local function build()
     UI.ResizeGrip(p, ns.db.settings, "posterScale", 0.6, 1.2)
     UI.RightClickMenu(p, menu)
     pop = UI.Toast(p, parts.close, function() return kept() or held end)
+    local reveal = UI.Reveal()
+    reveal.Add(parts.why, SHOWS.title, 0.2)
+    reveal.Add(parts.title, SHOWS.title, 0.2)
+    reveal.Add(parts.name, SHOWS.name, 0.1)
+    reveal.Add(parts.lines, SHOWS.lines, 0.25)
+    reveal.Add(parts.divider, SHOWS.cost, 0.25)
+    reveal.Add(parts.cost, SHOWS.cost, 0.25)
+    buildUp = { fall = UI.Fall(reveal.Play), skip = reveal.Skip }
     poster, ns.poster = p, p
 end
 
-local function fill(char, npc, kind, place, display, who, escapedName)
+local function fill(char, npc, kind, place, display, who, escapedName, built)
     showing = { char, npc, kind, place, display, who, escapedName }
     local parts = poster.parts
     local deaths = ns.Deaths({ char = char, npc = npc })
@@ -93,8 +104,10 @@ local function fill(char, npc, kind, place, display, who, escapedName)
     parts.why:SetText(WHY[kind])
     parts.name:SetText(name)
     parts.name:ScaleTextToFit()
+    local extra = UI.ExtraLines(parts.name, NAME_LINE)
+    UI.PlaceAcross(poster, parts.lines, SIDE, LINES_Y + extra)
     local faded = kind == "bounty" or kind == "escaped"
-    parts.creature(npc, faded and 0.45 or 1, modelSize, display)
+    parts.creature(npc, faded and 0.45 or 1, modelSize, display, built and { SHOWS.model, 0.4 })
     parts.stamp:Hide()
     parts.escaped:SetShown(kind == "escaped")
     local lines = { ("Killed you %s"):format(UI.Times(kills)) }
@@ -109,25 +122,46 @@ local function fill(char, npc, kind, place, display, who, escapedName)
         lines[#lines + 1] = (kind == "bounty" and "Slain in %s" or "Last seen in %s"):format(place or "?")
     end
     parts.lines:SetText(table.concat(lines, "\n"))
-    local low = #lines > 2 and 20 or 0
+    local more = math.max(0, parts.lines:GetNumLines() - 2)
+    local low = more * 20 + extra
+    poster:SetHeight(H + extra + math.max(0, more - 1) * 20)
     UI.PlaceAcross(poster, parts.divider, 44, 292 + low)
-    UI.PlaceAcross(poster, parts.cost, SIDE, 304 + low - (low > 0 and 4 or 0))
+    UI.PlaceAcross(poster, parts.cost, SIDE, 304 + low - (more > 0 and 4 or 0))
     parts.cost:SetText(kind == "escaped" and "It got away. No bounty." or ("Cost you %s in repairs"):format(UI.Money(repair)))
     local bottom = kind == "escaped" or repair > 0
     parts.cost:SetShown(bottom)
     parts.divider:SetShown(bottom)
 end
 
-local function raise(char, npc, kind, place, who, escapedName)
+local function raise(char, npc, kind, place, who, escapedName, hold, built)
     if not poster then build() end
-    slamFor, held = nil, false
-    fill(char, npc, kind, place, who and who.display, who, escapedName)
+    slamFor, arriving, held = nil, nil, hold or false
+    fill(char, npc, kind, place, who and who.display, who, escapedName, built)
+    if built then return pop(buildUp.fall) end
+    buildUp.skip()
     pop()
 end
 
-local function wanted(d, kind, who, escapedName)
-    raise(d.char, d.npc, kind, d.zone, who, escapedName)
-    ns.Sound("posterSounds", TROLL_GONG)
+local function hang(char, npc, kind, place, who, escapedName, hold)
+    if kept() or kind == "kept" then
+        raise(char, npc, kind, place, who, escapedName, hold)
+        return ns.Sound("posterSounds", TROLL_GONG)
+    end
+    local this = {}
+    arriving = this
+    ns.DelayCardJoke(CARD_JOKE)
+    C_Timer.After(AFTER_CARD, function()
+        if arriving ~= this then return end
+        raise(char, npc, kind, place, who, escapedName, hold, true)
+        arriving = this
+        C_Timer.After(LANDS, function()
+            if arriving == this and poster:IsShown() then ns.Sound("posterSounds", TROLL_GONG) end
+        end)
+    end)
+end
+
+local function wanted(d, kind, who, escapedName, hold)
+    hang(d.char, d.npc, kind, d.zone, who, escapedName, hold)
 end
 
 local function collect(char, npc, who)
@@ -173,9 +207,7 @@ local function onDeath(d, before, escaped)
         if not shows then return end
         local now = ns.CharacterNemesis()
         if not now then return escape(d.char, escaped) end
-        raise(d.char, now, "new", lastZone(d.char, now), nil, escapedName(escaped))
-        ns.Sound("posterSounds", TROLL_GONG)
-        return
+        return hang(d.char, now, "new", lastZone(d.char, now), nil, escapedName(escaped))
     end
     if not kind then return end
     local gone = escaped and escapedName(escaped) or nil
@@ -251,16 +283,16 @@ function ns.Preview(kind)
     local d, who = previewDeath()
     if kind == "bounty" then
         collect(d.char, d.npc, who)
-    else
-        if kind == "new" then d.trophy = "nemesis" end
-        ns.ShowCard(d, true)
-        if not ns.db.settings.poster then return end
-        wanted(d, kind, who)
+        held = true
+        return
     end
-    held = true
+    if kind == "new" then d.trophy = "nemesis" end
+    ns.ShowCard(d, true)
+    if ns.db.settings.poster then wanted(d, kind, who, nil, true) end
 end
 
 local PREVIEW = { new = true, again = true, bounty = true }
+local LONG_NAME = "Chief Expeditionary Requisitioner Enkles"
 function ns.PreviewPoster(args)
     local kind, value = args:match("^(%S*)%s*(.-)$")
     if kind == "size" and tonumber(value) then
@@ -274,8 +306,9 @@ function ns.PreviewPoster(args)
         local char = ns.CharacterKey()
         local last = kind == "mob" and ns.Deaths({ char = char, npc = id }, 1)[1]
         fill(char, kind == "mob" and id or 0, "again", last and last.zone or "?", kind == "display" and id or nil)
+        buildUp.skip()
         pop()
-        held = true
+        arriving, held = nil, true
         ns.Sound("posterSounds", TROLL_GONG)
         return
     end
@@ -286,8 +319,12 @@ function ns.PreviewPoster(args)
         if kind == "escaped" then ns.Sound("posterSounds", MISSION_FAILED) end
         return
     end
+    if kind == "long" then
+        local d, who = previewDeath()
+        return hang(d.char, d.npc, "new", d.zone, { name = LONG_NAME, kills = 12, display = who and who.display }, nil, true)
+    end
     if not PREVIEW[kind] then
-        return UI.Say("/deathtracker poster new, again, bounty, escaped, paid, size <n>, mob <NPC ID> or display <ID>")
+        return UI.Say("/deathtracker poster new, again, long, bounty, escaped, paid, size <n>, mob <NPC ID> or display <ID>")
     end
     ns.Preview(kind)
 end

@@ -2,7 +2,6 @@ local _, ns = ...
 local UI, T = ns.UI, ns.Trophies
 local Shell = ns.HistoryShell
 
-local CUP = "Interface\\Icons\\INV_Misc_Trophy_Argent"
 local SUMMARY_CARDS = 2
 local ALMOST_CARDS = 3
 local CARD_GAP = 6
@@ -284,7 +283,7 @@ local function refreshGroups()
     page.groups.Set(items)
 end
 
-local trophiesPage = { key = "trophies", title = "Trophies", icon = CUP,
+local trophiesPage = { key = "trophies", title = "Trophies",
     tip = function() return ("What your deaths have earned you: %d of %d."):format(T.Counts()) end,
     noTime = true, noFilter = true, noStream = true,
     Showing = function() return "" end,

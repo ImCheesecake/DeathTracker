@@ -215,6 +215,17 @@ function UI.Fit(text, lines, smallest, most)
     end
 end
 
+UI.NAME_SMALLEST = 0.8
+function UI.FitName(text)
+    text:SetWordWrap(true)
+    UI.Fit(text, 1, UI.NAME_SMALLEST, 2)
+end
+
+function UI.ExtraLines(text, line)
+    local lines = math.max(1, text:GetNumLines())
+    return math.ceil((lines - 1) * line * text:GetTextScale())
+end
+
 -- The fonts' own line height: 1.21 times the size, a title's 1.1.
 function UI.LineHeight(size, factor) return math.floor(size * (factor or 1.21) + 0.5) end
 
@@ -354,6 +365,78 @@ function UI.CharacterLine(name, class, level, where)
     return line
 end
 
+-- A name goes into a macro, so only letters, spaces, ' and - pass.
+local function targetMacro(name)
+    if type(name) ~= "string" or #name > 48 or not name:find("^[%a\128-\255][%a\128-\255 '%-]*$") then return nil end
+    return "/cleartarget\n/targetexact " .. name
+end
+
+local WARNING_SETTLED = 0.45
+
+local function placeTargetSpot(b)
+    local line = b.line
+    b.top = line:GetTop()
+    b:ClearAllPoints()
+    b:SetPoint("TOP", UIParent, "BOTTOMLEFT", (line:GetCenter()), b.top)
+    b:SetSize(b.measure:GetStringWidth() + 12, line:GetLineHeight())
+    b.hint:ClearAllPoints()
+    b.hint:SetPoint("TOP", b, "TOP", 0, -line:GetHeight() - 4)
+end
+
+-- A secure button can't be shown, hidden or moved in combat, and neither can a region it is anchored
+-- to: it sits on the screen by position, and its state driver hides it when a fight starts.
+local function targetSpot()
+    local b = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+    b:SetFrameStrata("HIGH")
+    b:RegisterForClicks("AnyUp")
+    -- Without this the button follows the player's "cast on key down" setting and ignores the release.
+    b:SetAttribute("useOnKeyDown", false)
+    b:SetAttribute("type", "macro")
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    RegisterStateDriver(b, "visibility", "[combat] hide")
+    b.measure = UIParent:CreateFontString()
+    b.measure:Hide()
+    b.hint = b:CreateFontString(nil, "OVERLAY")
+    b.hint:SetFontObject(family("number", 13, "OUTLINE"))
+    b.hint:SetText("Click their name to target them.")
+    UI.Tint(b.hint, UI.COLOR.muted)
+    b:SetScript("OnUpdate", function(self)
+        self.hint:SetAlpha(self.line:GetAlpha())
+        if InCombatLockdown() then return end
+        if not self.line:IsShown() then return self:Hide() end
+        if self.line:GetTop() ~= self.top then placeTargetSpot(self) end
+    end)
+    b:SetScript("OnEnter", function(self) UI.Tooltip(self, self.name, self.color, {}, "Target this player.", "ANCHOR_BOTTOM") end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("PostClick", function(self)
+        if not InCombatLockdown() then self:Hide() end
+    end)
+    b:Hide()
+    return b
+end
+
+local function showTargetSpot(warning, line, firstLine, seconds, target)
+    warning.spotShows = (warning.spotShows or 0) + 1
+    local show, combat = warning.spotShows, InCombatLockdown()
+    if warning.spot and not combat then warning.spot:Hide() end
+    local macro = target and targetMacro(target.name)
+    if not macro or combat then return end
+    warning.spot = warning.spot or targetSpot()
+    local b = warning.spot
+    b.name, b.color, b.line = target.name, target.color, line
+    b:SetAttribute("macrotext", macro)
+    C_Timer.After(WARNING_SETTLED, function()
+        if show ~= warning.spotShows or InCombatLockdown() or not line:IsShown() then return end
+        b.measure:SetFontObject(line:GetFontObject())
+        b.measure:SetText(firstLine)
+        placeTargetSpot(b)
+        b:Show()
+    end)
+    C_Timer.After(seconds, function()
+        if show == warning.spotShows and not InCombatLockdown() then b:Hide() end
+    end)
+end
+
 -- Blizzard's raid warning in a frame of our own, as RareScanner does on Forever, so Blizzard's own (an
 -- Edit Mode frame) stays untouched; in Cinzel with an outline. Each line pops to maxHeight, holds for
 -- seconds minus Blizzard's 3-second fade, then fades.
@@ -362,9 +445,11 @@ function UI.RaidWarning(maxHeight)
     f:SetPoint("TOP", 0, -182)
     f:UnregisterAllEvents()
     f.maxTextHeight = maxHeight
-    function f:Warn(text, seconds)
+    function f:Warn(text, seconds, target)
         self:AddMessage(text, ChatTypeInfo.RAID_WARNING, seconds)
-        self:GetLowestMessage():SetFontObject(family("number", 20, "OUTLINE"))
+        local line = self:GetLowestMessage()
+        line:SetFontObject(family("number", 20, "OUTLINE"))
+        showTargetSpot(self, line, text:match("^[^\n]*"), seconds, target)
     end
     return f
 end
@@ -776,7 +861,8 @@ function UI.Model(parent, width, height, spin)
     scene:EnableMouse(spin == true)
     scene:EnableMouseWheel(false)
     local ask = UI.CreatureProbe(scene, 20)
-    local function fit(display, alpha, fill)
+    local ramp
+    local function fit(display, alpha, fill, fade)
         scene:TransitionToModelSceneID(PET_SCENE, CAMERA_TRANSITION_TYPE_IMMEDIATE, CAMERA_MODIFICATION_TYPE_DISCARD, true)
         local actor = scene:GetActorByTag("pet")
         if not actor then return end
@@ -784,7 +870,16 @@ function UI.Model(parent, width, height, spin)
         local function loaded()
             local scale = fitScale(scene, actor, fill or UI.MODEL_FILL)
             if scale then actor:SetRequestedScale(scale) end
-            actor:SetAlpha(alpha)
+            if not fade then return actor:SetAlpha(alpha) end
+            local this = {}
+            ramp = this
+            local function step()
+                if ramp ~= this then return end
+                local t = (GetTime() - fade.at) / fade.time
+                actor:SetAlpha(alpha * math.max(0, math.min(1, t)))
+                if t < 1 then C_Timer.After(0.02, step) end
+            end
+            step()
         end
         actor:SetUseCenterForOrigin(true, true, true)
         actor:SetPosition(scene:GetActiveCamera():GetTarget())
@@ -794,15 +889,17 @@ function UI.Model(parent, width, height, spin)
         actor:SetModelByCreatureDisplayID(display)
         if actor:IsLoaded() then loaded() end
     end
-    return scene, function(npc, alpha, fill, display)
+    return scene, function(npc, alpha, fill, display, fadeIn)
         local shown = scene:GetActorByTag("pet")
         if shown then shown:SetAlpha(0) end
+        ramp = nil
+        local fade = fadeIn and { at = GetTime() + fadeIn[1], time = fadeIn[2] }
         if display then
             ask(nil)
-            return fit(display, alpha, fill)
+            return fit(display, alpha, fill, fade)
         end
         ask(npc, function(probe) return probe:GetDisplayInfo() end, function(found)
-            if found then fit(found, alpha, fill) end
+            if found then fit(found, alpha, fill, fade) end
         end)
     end
 end
@@ -976,37 +1073,139 @@ function UI.ResizeGrip(frame, store, key, min, max)
 end
 
 local TOAST = { rise = 0.35, hold = 7, fade = 0.8, height = 16 }
-function UI.Toast(frame, close, stays, hold)
-    local age, risen = 0, false
+local FALL = { time = 0.33, fade = 0.1, from = 46, dip = 5, lands = 0.62 }
+local LAND = { fade = 0.1, from = 1.14, time = 0.2, squash = 0.985, settle = 0.05, shake = { -5, 9, -6, 2 },
+    flash = { delay = 0.11, peak = 0.5, up = 0.04, down = 0.45 } }
+
+-- SetToFinalAlpha keeps a region at the alpha it had before its delay is over, and at 1 afterwards.
+-- Never a Scale here: a font string stayed at the size the Scale started from.
+function UI.Reveal()
+    local reveal, parts = {}, {}
+    function reveal.Add(region, delay, time)
+        local group = region:CreateAnimationGroup()
+        group:SetToFinalAlpha(true)
+        local fade = group:CreateAnimation("Alpha")
+        fade:SetFromAlpha(0)
+        fade:SetToAlpha(1)
+        fade:SetDuration(time)
+        local part = { region = region, group = group }
+        function part.At(seconds)
+            group:Stop()
+            fade:SetStartDelay(seconds)
+            if part.playing then
+                region:SetAlpha(0)
+                group:Play()
+            end
+        end
+        part.At(delay)
+        parts[#parts + 1] = part
+        return part.At
+    end
+    function reveal.Play()
+        for _, part in ipairs(parts) do
+            part.group:Stop()
+            part.playing = true
+            part.region:SetAlpha(0)
+            part.group:Play()
+        end
+    end
+    function reveal.Skip()
+        for _, part in ipairs(parts) do
+            part.group:Stop()
+            part.playing = false
+            part.region:SetAlpha(1)
+        end
+    end
+    return reveal
+end
+
+function UI.Landing(frame, color)
+    local drop = frame:CreateAnimationGroup()
+    local function scale(order, from, to, time, smoothing)
+        local a = drop:CreateAnimation("Scale")
+        a:SetOrder(order)
+        a:SetScaleFrom(from, from)
+        a:SetScaleTo(to, to)
+        a:SetDuration(time)
+        if smoothing then a:SetSmoothing(smoothing) end
+    end
+    scale(1, LAND.from, 1, LAND.time, "IN")
+    scale(2, 1, LAND.squash, LAND.settle)
+    scale(3, LAND.squash, 1, LAND.settle)
+    for i, dx in ipairs(LAND.shake) do
+        local move = drop:CreateAnimation("Translation")
+        move:SetOrder(i + 1)
+        move:SetOffset(dx, 0)
+        move:SetDuration(LAND.settle)
+    end
+    local flash = frame:CreateTexture(nil, "OVERLAY")
+    flash:SetAllPoints()
+    flash:SetBlendMode("ADD")
+    flash:SetAlpha(0)
+    local glow = flash:CreateAnimationGroup()
+    local up = glow:CreateAnimation("Alpha")
+    up:SetOrder(1)
+    up:SetFromAlpha(0)
+    up:SetToAlpha(LAND.flash.peak)
+    up:SetStartDelay(LAND.flash.delay)
+    up:SetDuration(LAND.flash.up)
+    local down = glow:CreateAnimation("Alpha")
+    down:SetOrder(2)
+    down:SetFromAlpha(LAND.flash.peak)
+    down:SetToAlpha(0)
+    down:SetDuration(LAND.flash.down)
+    local reveal = UI.Reveal()
+    return { Add = reveal.Add, time = LAND.fade, play = function()
+        drop:Stop()
+        glow:Stop()
+        flash:SetColorTexture(unpack(color(), 1, 3))
+        reveal.Play()
+        drop:Play()
+        glow:Play()
+    end }
+end
+
+function UI.Fall(play)
+    return { time = FALL.time, fade = FALL.fade, play = play, offset = function(t)
+        if t < FALL.lands then return FALL.from - (FALL.from + FALL.dip) * (t / FALL.lands) ^ 2 end
+        return -FALL.dip * (1 - t) / (1 - FALL.lands)
+    end }
+end
+
+local RISE = { time = TOAST.rise, offset = function(t) return -TOAST.height * (1 - t) end }
+function UI.Toast(frame, close, stays, hold, arrive)
+    local age, risen, how = 0, false, arrive or RISE
     hold = hold or TOAST.hold
     frame:SetScript("OnUpdate", function(self, elapsed)
-        local over = self:IsMouseOver()
+        local over, rise = self:IsMouseOver(), how.time
         close:SetShown(over)
-        if (over or (stays and stays())) and age >= TOAST.rise then
-            age = math.min(age, TOAST.rise + hold)
+        if (over or (stays and stays())) and age >= rise then
+            age = math.min(age, rise + hold)
         else
             age = age + elapsed
         end
-        if age < TOAST.rise then
-            self:SetAlpha(age / TOAST.rise)
-            UI.Offset(self, -TOAST.height * (1 - age / TOAST.rise))
-        elseif age < TOAST.rise + hold then
+        if age < rise then
+            self:SetAlpha(math.min(1, age / (how.fade or rise)))
+            if how.offset then UI.Offset(self, how.offset(age / rise)) end
+        elseif age < rise + hold then
             self:SetAlpha(1)
             if not risen then
                 risen = true
                 UI.Offset(self, 0)
             end
-        elseif age < TOAST.rise + hold + TOAST.fade then
-            self:SetAlpha(1 - (age - TOAST.rise - hold) / TOAST.fade)
+        elseif age < rise + hold + TOAST.fade then
+            self:SetAlpha(1 - (age - rise - hold) / TOAST.fade)
         else
             self:Hide()
         end
     end)
-    return function()
+    return function(once)
+        how = once or arrive or RISE
         age, risen = 0, false
         frame:SetAlpha(0)
-        UI.Offset(frame, -TOAST.height)
+        UI.Offset(frame, how.offset and how.offset(0) or 0)
         frame:Show()
+        if how.play then how.play() end
     end
 end
 
@@ -1305,37 +1504,27 @@ function UI.Window(name, width, height, top, store)
     UI.Movable(f, store, "CENTER", 0, 0)
     table.insert(UISpecialFrames, name)
     f:Hide()
-    f.sideTabs = {}
     return f
 end
 
-function UI.SideTab(window, icon, title, text, onClick, note)
-    local t = CreateFrame("Frame", nil, window, "LargeSideTabButtonTemplate")
-    local above = window.sideTabs[#window.sideTabs]
-    if above then t:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2) else t:SetPoint("TOPLEFT", window, "TOPRIGHT", 0, -30) end
-    t.Icon:SetTexture(icon)
-    t:SetFillToInterior(true)
-    t.tooltipText = title
-    function t:GetTooltipTextSetupFunction()
-        return function(tooltip)
-            local line, body = note and note(), type(text) == "function" and text() or text
-            if line then
-                GameTooltip_SetTitle(tooltip, title)
-                UI.TipLine(tooltip, line, UI.COLOR.white)
-                GameTooltip_AddNormalLine(tooltip, body, true)
-            else
-                tipLines(tooltip, title, body)
-            end
-            return true
-        end
-    end
-    t:SetCustomOnMouseUpHandler(function(self, button, upInside)
-        if button ~= "LeftButton" or not upInside then return end
-        for _, other in ipairs(window.sideTabs) do other:SetChecked(other == self) end
+function UI.PageTab(window, title, text, onClick, note)
+    local t = CreateFrame("Button", nil, window, "PanelTabButtonTemplate")
+    -- Blizzard's tab functions read window.Tabs, which the template's parentArray fills.
+    window.Tabs = window.Tabs or {}
+    if window.Tabs[#window.Tabs] ~= t then table.insert(window.Tabs, t) end
+    local id = #window.Tabs
+    t:SetID(id)
+    t:SetText(title)
+    PanelTemplates_TabResize(t, 0)
+    if id == 1 then t:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 11, 2) end
+    PanelTemplates_SetNumTabs(window, id)
+    t:HookScript("OnEnter", function(self)
+        UI.HelpTip(self, title, text, nil, note and note())
+    end)
+    t:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
         onClick()
     end)
-    table.insert(window.sideTabs, t)
-    t:SetChecked(#window.sideTabs == 1)
     return t
 end
 
@@ -1381,9 +1570,11 @@ function UI.Glow(frame, around)
     return glow
 end
 
-function UI.HelpTip(owner, title, text, anchor)
+function UI.HelpTip(owner, title, text, anchor, news)
     GameTooltip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
-    tipLines(GameTooltip, title, type(text) == "function" and text() or text)
+    GameTooltip_SetTitle(GameTooltip, title)
+    if news then UI.TipLine(GameTooltip, news, UI.COLOR.white) end
+    GameTooltip_AddNormalLine(GameTooltip, type(text) == "function" and text() or text, true)
     GameTooltip:Show()
 end
 
@@ -1481,6 +1672,43 @@ function UI.Total(parent, label, tipTitle, tipText)
         self:SetWidth(math.ceil(math.max(self.value:GetUnboundedStringWidth(), self.label:GetUnboundedStringWidth())))
     end
     return t
+end
+
+function UI.Totals(parent, defs)
+    local row = { items = {}, lines = {} }
+    for i, def in ipairs(defs) do
+        row.items[i] = UI.Total(parent, def[1], def[2], def[3])
+        if i > 1 then
+            row.lines[i] = UI.Divider(parent, true)
+            row.lines[i]:SetHeight(34)
+        end
+    end
+    function row.Set(values)
+        local x = 16
+        for i, t in ipairs(row.items) do
+            t:Set(values[i])
+            if i > 1 then
+                UI.Place(parent, row.lines[i], x + 16, 14)
+                x = x + 33
+            end
+            UI.Place(parent, t, x, 14)
+            x = x + t:GetWidth()
+        end
+    end
+    function row.SetShown(on)
+        for i, t in ipairs(row.items) do
+            t:SetShown(on)
+            if i > 1 then row.lines[i]:SetShown(on) end
+        end
+    end
+    return row
+end
+
+function UI.SearchBox(parent, width, onChange)
+    local box = CreateFrame("EditBox", nil, parent, "SearchBoxTemplate")
+    box:SetSize(width, 20)
+    box:HookScript("OnTextChanged", function(self) onChange(self:GetText()) end)
+    return box
 end
 
 function UI.Money(copper) return GetMoneyString(copper, true) end
@@ -1706,28 +1934,30 @@ function UI.Tabs(parent, names, onPick)
     return t
 end
 
-function UI.TabbedList(parent, names, kinds, onPick, labelOf, emptyOf)
+function UI.TabbedList(parent, names, kinds, onPick, labelOf, emptyOf, top, bar)
     local view = { pick = 1 }
+    top = top or 0
     view.tabs = UI.Tabs(parent, names, function(id)
         view.pick = id
         onPick()
     end)
-    view.tabs:SetPoint("TOPLEFT", 16, -10)
+    view.tabs:SetPoint("TOPLEFT", 16, -10 - top)
     view.line = UI.Divider(parent)
-    UI.Place(parent, view.line, 0, 42)
+    UI.Place(parent, view.line, 0, 42 + top)
     view.line:SetPoint("RIGHT")
     view.list = UI.List(parent, kinds)
     view.none = UI.GameText(parent, "normal", "muted")
-    view.none:SetPoint("TOPLEFT", 24, -60)
-    function view.Show(lists)
+    view.none:SetPoint("TOPLEFT", 24, -60 - top)
+    function view.Show(lists, shown)
         view.none:Hide()
         local filled, pick = 0, nil
+        shown = shown or lists
         for i, items in ipairs(lists) do
             if #items > 0 then filled, pick = filled + 1, pick or i end
         end
         local tabbed = filled > 1
         view.tabs:SetShown(tabbed)
-        view.line:SetShown(tabbed)
+        view.line:SetShown(tabbed or (bar and pick ~= nil))
         if tabbed then
             local labels = {}
             for i, items in ipairs(lists) do
@@ -1735,19 +1965,20 @@ function UI.TabbedList(parent, names, kinds, onPick, labelOf, emptyOf)
             end
             view.tabs.SetLabels(labels)
             if #lists[view.pick] > 0 then pick = view.pick end
-            if pick ~= view.pick and emptyOf then
-                view.list.box:Hide()
-                view.none:SetText(emptyOf(view.pick))
-                view.none:Show()
-                return true
-            end
+            if pick ~= view.pick and emptyOf then pick = view.pick end
+        end
+        if pick and #shown[pick] == 0 and emptyOf then
+            view.list.box:Hide()
+            view.none:SetText(emptyOf(pick))
+            view.none:Show()
+            return true
         end
         view.list.box:SetShown(pick ~= nil)
         if not pick then return false end
         view.list.box:ClearAllPoints()
-        view.list.box:SetPoint("TOPLEFT", 16, tabbed and -48 or -12)
+        view.list.box:SetPoint("TOPLEFT", 16, ((tabbed or bar) and -48 or -12) - top)
         view.list.box:SetPoint("BOTTOMRIGHT", -24, 10)
-        view.list.Set(lists[pick])
+        view.list.Set(shown[pick])
         return true
     end
     return view

@@ -8,7 +8,9 @@ local MARK, MARK_GAP = 44, 8
 -- Cinzel's capitals sit high in their line.
 local MARK_RISE = 7
 
-local frame, lines, divider, pop, held
+local SHOWS = { title = 0.11, detail = 0.48, divider = 0.76, trophy = 0.98, quip = 1.15 }
+
+local frame, lines, divider, pop, held, jokeAt
 
 -- A frame's position is in its own scale.
 function ns.CardSpot()
@@ -34,9 +36,10 @@ local function createCard()
     }
     for _, t in pairs(lines) do
         t:SetWidth(INNER)
-        t:SetWordWrap(false)
+        t:SetMaxLines(2)
     end
-    UI.Fit(lines.title, 1, 0.7)
+    lines.kind:SetWordWrap(false)
+    UI.FitName(lines.title)
     lines.mark = UI.RankMark(frame, MARK)
     divider = UI.Divider(frame)
     local trophy = UI.Row(frame, INNER, TROPHY_GAP, { { "label", "bold", 13, "trophy" }, { "text", "body", 17, "text" } })
@@ -47,7 +50,14 @@ local function createCard()
     end)
     lines.close:SetPoint("TOPRIGHT", -8, -8)
     lines.close:Hide()
-    pop = UI.Toast(frame, lines.close, function() return held end)
+    local landing = UI.Landing(frame, function() return frame.flash end)
+    landing.Add(lines.title, SHOWS.title, 0.1)
+    landing.Add(lines.mark, SHOWS.title, 0.1)
+    landing.Add(lines.detail, SHOWS.detail, 0.25)
+    landing.Add(divider, SHOWS.divider, 0.2)
+    landing.Add(lines.trophy, SHOWS.trophy, 0.25)
+    jokeAt = landing.Add(lines.quip, SHOWS.quip, 0.3)
+    pop = UI.Toast(frame, lines.close, function() return held end, nil, landing)
     frame.lines = lines
     frame:Hide()
     ns.card = frame
@@ -92,9 +102,12 @@ local function show(d, hold)
     local titleLine = UI.LineHeight(46, 1.1)
     UI.Place(frame, lines.title, PAD_X + shift, y)
     UI.Place(frame, lines.mark, PAD_X, y + math.floor((titleLine - MARK) / 2) - MARK_RISE)
-    y = y + titleLine + GAP
-    y = stack(lines.detail, y, UI.LineHeight(18)) + GAP
-    y = stack(lines.quip, y, UI.LineHeight(20))
+    y = y + titleLine + UI.ExtraLines(lines.title, titleLine) + GAP
+    for _, t in ipairs({ lines.detail, lines.quip }) do
+        local line = UI.LineHeight(t.style.size)
+        y = stack(t, y, line + UI.ExtraLines(t, line)) + GAP
+    end
+    y = y - GAP
     divider:SetShown(label ~= nil)
     lines.trophy:SetShown(label ~= nil)
     if label then
@@ -106,7 +119,13 @@ local function show(d, hold)
     end
     frame:SetHeight(y)
     held = hold
+    frame.flash = UI.CauseColor(d.cause)
+    jokeAt(SHOWS.quip)
     pop()
+end
+
+function ns.DelayCardJoke(seconds)
+    if frame and frame:IsShown() then jokeAt(seconds) end
 end
 
 ns.ShowCard = show
@@ -119,10 +138,11 @@ local EXAMPLES = {
     drown = { zone = "Loch Modan", level = 22 }, lava = { zone = "Searing Gorge", level = 48 },
     fire = { zone = "Burning Steppes", level = 52 }, fatigue = { zone = "Westfall", level = 14 },
     slime = { zone = "Undercity", level = 30 },
+    long = { cause = "mob", killer = "Chief Expeditionary Requisitioner Enkles", spell = "Melee", zone = "Stranglethorn Vale", level = 38 },
 }
 function ns.PreviewCard(cause)
     local e = EXAMPLES[cause]
-    if not e then return UI.Say("/deathtracker card mob, player, fall, drown, lava, fire, fatigue or slime") end
+    if not e then return UI.Say("/deathtracker card mob, player, long, fall, drown, lava, fire, fatigue or slime") end
     local d = { cause = cause, number = 47, time = time() }
     for k, v in pairs(e) do d[k] = v end
     d.joke = ns.Joke(d)

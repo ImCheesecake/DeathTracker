@@ -3,9 +3,11 @@ local UI = ns.UI
 local Shell = ns.HistoryShell
 local H = ns.History
 
-local SWORDS = "Interface\\Icons\\Ability_DualWield"
-
 local parts
+local sortBy, query = "kills", ""
+local SORTS = { { text = "Most kills first", value = "kills" }, { text = "Newest kill first", value = "last" },
+    { text = "Name, A to Z", value = "name" } }
+local TOTALS_HEIGHT, SORT_WIDTH, SEARCH_WIDTH = 50, 140, 130
 
 local function killerMatch(k, player)
     return function(sel)
@@ -117,27 +119,58 @@ end
 
 local function buildKillers(content)
     parts = { content = content }
+    parts.totals = UI.Totals(content, { { "killers" }, { "kills by mobs" }, { "kills by players" }, { "most kills in" } })
     parts.view = UI.TabbedList(content, { "Mobs", "Players" },
         { killer = { template = "Button", extent = 40, build = buildKiller, fill = fillKiller, tip = killerTip },
-            note = { template = "Frame", extent = 30, build = UI.GroupRow, fill = UI.FillNote } }, Shell.Refresh)
+            note = { template = "Frame", extent = 30, build = UI.GroupRow, fill = UI.FillNote } }, Shell.Refresh, nil,
+        function() return ('No killers match "%s".'):format(query) end, TOTALS_HEIGHT, true)
     parts.tabs, parts.list = parts.view.tabs, parts.view.list
+    parts.search = UI.SearchBox(content, SEARCH_WIDTH, function(text)
+        if text == query then return end
+        query = text
+        Shell.Refresh()
+    end)
+    parts.search:SetPoint("TOPRIGHT", -24, -16 - TOTALS_HEIGHT)
+    parts.sort = UI.Dropdown(content, SORT_WIDTH, SORTS, function() return sortBy end, function(value)
+        sortBy = value
+        Shell.Refresh()
+    end)
+    parts.sort:SetPoint("RIGHT", parts.search, "LEFT", -12, 0)
     return parts
 end
 
 local function killerItems(killers, player)
     local out = {}
-    for i, k in ipairs(killers) do out[i] = { kind = "killer", killer = k, player = player } end
+    for i, k in ipairs(H.SortKillers(H.MatchKillers(killers, query), sortBy)) do
+        out[i] = { kind = "killer", killer = k, player = player }
+    end
     return out
 end
 
 local function refreshKillers()
     local f = Shell.Filter()
-    return parts.view.Show({ killerItems(H.Mobs(f), false), killerItems(H.Players(f), true) })
+    local mobs, players = H.Mobs(f), H.Players(f)
+    local any = parts.view.Show({ mobs, players }, { killerItems(mobs, false), killerItems(players, true) })
+    parts.totals.SetShown(any)
+    parts.search:SetShown(any)
+    parts.sort:SetShown(any)
+    if any then
+        local t = H.KillerTotals(mobs, players)
+        parts.totals.Set({ t.killers, t.mobs, t.players, t.zone or "" })
+    end
+    return any
 end
 
-Shell.AddPage({ key = "killers", title = "Killers", icon = SWORDS, tip = "Who killed you most: mobs and players.",
+local function resetKillers()
+    if not parts then return end
+    sortBy, query = "kills", ""
+    parts.search:SetText("")
+    parts.sort:GenerateMenu()
+end
+
+Shell.AddPage({ key = "killers", title = "Killers", tip = "Who killed you most: mobs and players.",
     every = "every killer",
     empty = { "No killers yet.", "Every mob and player that kills you is listed here.",
         "No killers match the filter.", "The red X on Filter shows every killer again." },
-    Build = buildKillers, Refresh = refreshKillers, Details = killerDetails })
+    Build = buildKillers, Refresh = refreshKillers, Details = killerDetails, Closed = resetKillers })
 Shell.KillerDetails = killerDetails

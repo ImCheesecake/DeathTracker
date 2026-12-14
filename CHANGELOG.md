@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.13.0 (2026-12-15)
+
+Text tabs in the history window, a death card that lands, and a grudge warning you can click.
+
+### New
+
+- **Grudge warning:** Click the player's name in the warning to target them. Out of combat only.
+- **History window:** **Killers** has a search box, a sort menu (**Most kills first**, **Newest kill first**, **Name, A to Z**) and totals at the top.
+- **Death card:** The card lands instead of rising, and its lines show one after another, the joke last.
+- **Wanted poster:** When your nemesis kills you, the poster drops in after the card and fills in piece by piece.
+
+### Changed
+
+- **History window:** The pages are now text tabs along the bottom instead of icons on the side.
+- **Death card** and **Wanted poster:** A long name takes a second line instead of being cut.
+
 ## 1.12.1 (2026-12-10)
 
 Two fixes for priests.

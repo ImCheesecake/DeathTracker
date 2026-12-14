@@ -4,7 +4,6 @@ local Shell = ns.HistoryShell
 local H = ns.History
 
 local RIGHT = 64
-local SKULL = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01"
 local TIP_HITS = 3
 
 local parts
@@ -233,15 +232,15 @@ end
 
 local function buildDeaths(content)
     parts = { content = content }
-    parts.totals = {
-        UI.Total(content, "deaths"),
-        UI.Total(content, "repair bills", "Repair bills", function()
+    parts.totals = UI.Totals(content, {
+        { "deaths" },
+        { "repair bills", "Repair bills", function()
             return ("What %s deaths cost in repairs: the gear's repair cost before each death and after. A death to a player costs nothing."):format(Shell.Whose())
-        end),
-        UI.Total(content, "as a ghost", "Spent as a ghost", function()
+        end },
+        { "as a ghost", "Spent as a ghost", function()
             return ("Time from releasing %s spirit to coming back to life."):format(Shell.Whose())
-        end),
-        UI.Total(content, "longest life", "Longest life", function()
+        end },
+        { "longest life", "Longest life", function()
             local l = parts.longest
             if not l then
                 return ("The longest %s played without dying. These deaths don't say how long each life lasted."):format(Shell.Whom())
@@ -253,14 +252,8 @@ local function buildDeaths(content)
             local text = ("The longest %s played without dying, on the characters shown. %s"):format(Shell.Whom(), UI.CharName(l.name))
             if l.what and l.time then text = ("%s, before %s %s"):format(text, l.what, UI.At(l.time)) end
             return text .. "."
-        end),
-    }
-    parts.totalLines = {}
-    for i = 2, #parts.totals do
-        local l = UI.Divider(content, true)
-        l:SetHeight(34)
-        parts.totalLines[i] = l
-    end
+        end },
+    })
     parts.deaths = UI.List(content, {
         day = { template = "Frame", extent = 30, build = UI.GroupRow, fill = fillDay },
         death = { template = "Button", extent = 40, build = buildDeath, fill = fillDeath, tip = deathTip },
@@ -268,18 +261,6 @@ local function buildDeaths(content)
     parts.deaths.box:SetPoint("TOPLEFT", 16, -60)
     parts.deaths.box:SetPoint("BOTTOMRIGHT", -24, 10)
     return parts
-end
-
-local function placeTotals()
-    local x = 16
-    for i, t in ipairs(parts.totals) do
-        if i > 1 then
-            UI.Place(parts.content, parts.totalLines[i], x + 16, 14)
-            x = x + 33
-        end
-        UI.Place(parts.content, t, x, 14)
-        x = x + t:GetWidth()
-    end
 end
 
 local function showDeaths(items)
@@ -293,8 +274,7 @@ end
 
 local function refreshDeaths(deaths)
     local any = #deaths > 0
-    for _, t in ipairs(parts.totals) do t:SetShown(any) end
-    for i = 2, #parts.totals do parts.totalLines[i]:SetShown(any) end
+    parts.totals.SetShown(any)
     parts.deaths.box:SetShown(any)
     if not any then return false end
     local count, repair, ghost, longest, life = #deaths, 0, 0, nil, nil
@@ -322,12 +302,8 @@ local function refreshDeaths(deaths)
             life = best > 0 and { value = best } or nil
         end
     end
-    parts.totals[1]:Set(count)
-    parts.totals[2]:Set(repairText)
-    parts.totals[3]:Set(ghostText)
     parts.longest = life
-    parts.totals[4]:Set(life and UI.Duration(life.value) or "")
-    placeTotals()
+    parts.totals.Set({ count, repairText, ghostText, life and UI.Duration(life.value) or "" })
     local items = deathItems(deaths)
     if id and ns.Friends.Partial(id) then
         local F, text = ns.Friends, nil
@@ -344,7 +320,7 @@ local function refreshDeaths(deaths)
     return true
 end
 
-Shell.AddPage({ key = "deaths", deathList = true, title = "Deaths", icon = SKULL, tip = "Every death, newest first.", every = "every death",
+Shell.AddPage({ key = "deaths", deathList = true, title = "Deaths", tip = "Every death, newest first.", every = "every death",
     empty = { "No deaths yet.", "Every death, on every character, is saved here.",
         "No deaths match the filter.", "The red X on Filter shows every death again." },
     Build = buildDeaths, Refresh = refreshDeaths, Details = deathDetails })

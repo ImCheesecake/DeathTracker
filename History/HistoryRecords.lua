@@ -3,7 +3,6 @@ local UI = ns.UI
 local Shell = ns.HistoryShell
 local H = ns.History
 
-local BOOK = "Interface\\Icons\\INV_Misc_Book_09"
 local ORDER = { "longestLife", "hardestHit", "mostInDay", "mostExpensive", "longestRun", "longestGhost" }
 local OWN = { "longestLife", "shortestLife", "hardestHit", "mostExpensive", "longestRun", "longestGhost", "mostInDay",
     "mostInHour", "longestWithout", "perLevel" }
@@ -364,7 +363,7 @@ local function friendShowing(name)
     return ("Showing %s and you"):format(name) .. (word and " " .. word or "")
 end
 
-Shell.AddPage({ key = "records", title = "Records", icon = BOOK, tip = "Your bests and worsts: longest life, most deaths in a day.",
+Shell.AddPage({ key = "records", title = "Records", tip = "Your bests and worsts: longest life, most deaths in a day.",
     every = "every death",
     empty = { "No records yet.", "Your longest life, worst day and more show here after your first death.",
         "No records match the filter.", "The red X on Filter shows every record again." },

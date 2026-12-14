@@ -79,6 +79,52 @@ function H.Players(f)
     return byMost(out, "kills")
 end
 
+function H.KillerTotals(mobs, players)
+    local t, deaths = { killers = #mobs + #players, mobs = 0, players = 0 }, {}
+    for i, list in ipairs({ mobs, players }) do
+        local key = i == 1 and "mobs" or "players"
+        for _, k in ipairs(list) do
+            t[key] = t[key] + k.kills
+            for _, d in ipairs(k.deaths) do deaths[#deaths + 1] = d end
+        end
+    end
+    t.zone = most(deaths, zoneOf)
+    return t
+end
+
+-- table.sort keeps no order between equals, so every comparison ends on something that differs.
+local function sameNameOrder(a, b)
+    if a.name ~= b.name then return a.name < b.name end
+    return (a.npc or 0) < (b.npc or 0)
+end
+
+function H.SortKillers(list, by)
+    if by == "last" then
+        table.sort(list, function(a, b)
+            if a.last ~= b.last then return a.last > b.last end
+            return sameNameOrder(a, b)
+        end)
+    elseif by == "name" then
+        table.sort(list, function(a, b)
+            local x, y = a.name:lower(), b.name:lower()
+            if x ~= y then return x < y end
+            if a.kills ~= b.kills then return a.kills > b.kills end
+            return sameNameOrder(a, b)
+        end)
+    end
+    return list
+end
+
+function H.MatchKillers(list, text)
+    text = (text or ""):match("^%s*(.-)%s*$"):lower()
+    if text == "" then return list end
+    local out = {}
+    for _, k in ipairs(list) do
+        if k.name:lower():find(text, 1, true) then out[#out + 1] = k end
+    end
+    return out
+end
+
 function H.KillsOn(deaths)
     local names, n = ranked(deaths, function(d) return d.name end)
     table.sort(names, function(a, b)

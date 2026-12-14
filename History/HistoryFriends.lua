@@ -3,7 +3,6 @@ local UI = ns.UI
 local Shell = ns.HistoryShell
 local F, L, A = ns.Friends, ns.FriendsLink, ns.FriendsAsk
 
-local ICON = "Interface\\Icons\\INV_Misc_GroupLooking"
 local TABS = { "Most deaths", "Longest life", "Records", "Recent" }
 local KINDS = { "deaths", "longest" }
 local RECORDS, RECENT = 3, 4
@@ -561,7 +560,7 @@ local function note()
     return ("%d new: %s."):format(unseen, table.concat(words, ", "))
 end
 
-friendsPage = { key = "friends", title = "Friends", icon = ICON, tip = "Your friends' deaths, side by side.",
+friendsPage = { key = "friends", title = "Friends", tip = "Your friends' deaths, side by side.",
     Note = note, noFilter = true, noStream = true,
     Showing = function()
         if P.tab == RECENT then return "Showing what happened " .. (Shell.TimeWord() or "lately") end
