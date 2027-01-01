@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.13.1 (2027-01-01)
+
+A fix for party chat.
+
+### Fixed
+
+- **Friends:** Death Tracker no longer messages a party you aren't in, which could show "You aren't in a party." in chat.
+
 ## 1.13.0 (2026-12-15)
 
 Text tabs in the history window, a death card that lands, and a grudge warning you can click.

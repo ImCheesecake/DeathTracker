@@ -43,6 +43,13 @@ local OFFLINE = { [6] = true, [12] = true }
 L.MISSED_FOR = 10
 local whispered = {}
 
+-- Without a category, IsInGroup is also true in an instance group, where PARTY gives "You aren't in a party."
+local function groupChannel()
+    if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
+    if IsInRaid(LE_PARTY_CATEGORY_HOME) then return "RAID" end
+    if IsInGroup(LE_PARTY_CATEGORY_HOME) then return "PARTY" end
+end
+
 local pump
 local function sendNow(item)
     local r = item.route
@@ -51,7 +58,9 @@ local function sendNow(item)
         whispered[r.name:lower()] = GetTime()
         return C_ChatInfo.SendAddonMessage(L.PREFIX, item.text, "WHISPER", r.name)
     end
-    return C_ChatInfo.SendAddonMessage(L.PREFIX, item.text, r.channel)
+    local channel = r.channel
+    if channel == "GROUP" then channel = groupChannel() end
+    if channel then return C_ChatInfo.SendAddonMessage(L.PREFIX, item.text, channel) end
 end
 
 pump = function()
@@ -218,7 +227,7 @@ local function candidates()
         local f = C_FriendList.GetFriendInfoByIndex(i)
         if f and f.connected and f.name then out[#out + 1] = { name = f.name } end
     end
-    if IsInGroup() then out[#out + 1] = { channel = IsInRaid() and "RAID" or "PARTY" } end
+    if IsInGroup() then out[#out + 1] = { channel = "GROUP" } end
     if IsInGuild() then out[#out + 1] = { channel = "GUILD" } end
     return out
 end
@@ -502,7 +511,7 @@ ns.OnEvent("GROUP_ROSTER_UPDATE", function()
     groupPending = true
     C_Timer.After(GROUP_SETTLE, function()
         groupPending = false
-        if IsInGroup() then hello({ channel = IsInRaid() and "RAID" or "PARTY" }, false) end
+        if IsInGroup() then hello({ channel = "GROUP" }, false) end
     end)
 end)
 ns.OnEvent("BN_FRIEND_INFO_CHANGED", function()
